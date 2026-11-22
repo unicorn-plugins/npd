@@ -297,8 +297,8 @@ Thumbs.db
 
 ## 프롬프트 작성 가이드
 스킬·에이전트·작업 지시용 프롬프트 작성 시 `references/prompt-guide.md`의 섹션 표준을 반드시 준수할 것.
-- 표준 섹션 8종(`[목표]`/`[역할]`/`[맥락]`/`[입력정보]`/`[작업방법]`/`[출력]`/`[제약조건]`/`[예시]`)으로 구조화
-- 필수 섹션(목표·역할·맥락·작업방법·출력)을 빠짐없이 채우고, 모호어 대신 검증 가능한 표현 사용
+- 표준 섹션 8종(`[목표]`/`[역할]`/`[맥락]`/`[입력]`/`[처리]`/`[출력]`/`[제약조건]`/`[예시]`)으로 구조화
+- 필수 섹션(목표·역할·맥락·처리·출력)을 빠짐없이 채우고, 모호어 대신 검증 가능한 표현 사용
 
 ## Lessons Learned
 > skill/agent 실행 중 확인된 시행착오와 교훈을 기록한다.
@@ -400,6 +400,8 @@ status
 - `{NPD_PLUGIN_DIR}/resources/references/prompt-guide.md` → `{PROJECT_DIR}/references/prompt-guide.md`
 - `{NPD_PLUGIN_DIR}/resources/references/pptx-guide.md` → `{PROJECT_DIR}/references/pptx-guide.md`
 - `{NPD_PLUGIN_DIR}/resources/references/xlsx-guide.md` → `{PROJECT_DIR}/references/xlsx-guide.md`
+- `{NPD_PLUGIN_DIR}/resources/tools/customs/general/render-pptx.py` → `{PROJECT_DIR}/tools/render-pptx.py`
+  (pptx-guide.md가 `python tools/render-pptx.py`로 호출. 의존성: LibreOffice, `pip install pymupdf`)
 
 ---
 

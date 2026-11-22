@@ -5,7 +5,7 @@ PowerPoint는 컴퓨터 전체에서 한 프로세스만 떠서, COM으로 붙�
 `Quit()` 한 번에 사용자 작업까지 닫히는 문제가 있었음 (2026-10 크래시 원인).
 
 사용법:
-    python scripts/render-pptx.py deck.pptx [--out 출력폴더] [--width 1600]
+    python tools/render-pptx.py deck.pptx [--out 출력폴더] [--width 1600]
 
 의존성: LibreOffice(`soffice`), `pip install pymupdf`
 """
