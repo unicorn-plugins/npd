@@ -362,6 +362,25 @@ y 8.5″ 아래        ⑦ 푸터 영역     「무단전재 및 배포 금지�
 - 빌드 뒤 6-12 체크리스트 17번으로 남은 가운뎃점을 찾음
 - PPT 스크립트(.md)와 이 가이드 같은 마크다운 문서도 같은 기준을 따름(AGENTS.md Lessons Learned)
 
+#### 낱말 중간에서 줄을 바꾸지 않음
+
+PowerPoint는 문단에 설정이 없으면 줄 끝에서 낱말을 중간에서 끊음(「Tur / tle」, 「파일마 / 다」).  
+그래서 새로 만드는 슬라이드의 **모든 문단**(도형, 표 칸, 그룹 안 포함)에 아래 두 속성을 넣어 낱말 단위로 줄을 바꿈.
+
+| 속성(`a:pPr`) | 값 | 뜻 | PowerPoint 메뉴 |
+|---------------|----|----|-----------------|
+| `latinLnBrk` | `"0"` | 영문 낱말(Turtle, BenefitItem 등)을 중간에서 끊지 않음 | 단락 → 한글 입력 체계 탭의 라틴 문자 단어 잘림 허용(Allow Latin text to wrap in the middle of a word) 끔 |
+| `eaLnBrk` | `"0"` | 한글 낱말을 중간에서 끊지 않음 | 단락 → 한글 입력 체계 탭의 한글 단어 잘림 허용 끔 |
+
+- 낱말 하나가 칸 너비보다 길면(예: `BenefitItem.benefit_id(STRING)`) 설정과 상관없이 끊김.  
+  이때는 글을 줄이거나(`benefit_id(STRING)`) 칸을 넓힘
+- 하이픈(-)과 공백 뒤는 줄을 바꿔도 되는 자리라 `D3-0001#01`은 하이픈 뒤에서 넘어갈 수 있음
+- 한글을 낱말 단위로 넘기면 좁은 칸에서 줄이 하나 늘 수 있으므로 미리보기에서 넘침을 다시 봄
+- pptxgenjs와 python-pptx 모두 이 속성을 직접 쓰는 옵션이 없으므로 빌드 뒤 XML에 넣음(6-15)
+- LibreOffice 렌더링은 `eaLnBrk`를 따르지 않음. 한글 줄바꿈은 XML 속성 검사(6-12 18번)로 확인하고,  
+  모양은 PowerPoint에서 열어 본 사람만 "확인함"으로 보고함
+- 출처: 2026-11-30 온톨로지 교재 「5. 인덱서」 장(사용자 지적, 「Turtle처럼 줄바꿈으로 끊기지 않도록」)
+
 #### 테이블 배치 규칙
 
 한 슬라이드에 **테이블이 2개 이상**일 때:
@@ -611,6 +630,7 @@ main().catch((e) => { console.error("❌ PPT 생성 실패:", e); process.exit(1
 | 15-1 | 출처 링크 | 6-13 점검 코드 실행 | 「링크 없는 출처」 오류 0건 (모든 항목에 http(s) 링크) |
 | 16 | 개체 틀 번호 | 6-14 실행 여부 | 제목 `<p:ph type="title"/>`, 쪽 번호 `idx="4"` |
 | 17 | 가운뎃점 | 완성된 덱의 본문과 발표자 노트에서 `·` 검색 | 0건(코드, 파일명, 고유명사 원문은 제외) — 5절 「가운뎃점(·) 대신 뜻을 씀」 |
+| 18 | 낱말 단위 줄바꿈 | 6-15 `--check` 실행 | 새 슬라이드의 모든 문단이 `eaLnBrk="0"`, `latinLnBrk="0"` — 5절 「낱말 중간에서 줄을 바꾸지 않음」 |
 
 #### 6-13. 붙여넣기 호환 점검 코드
 
@@ -673,3 +693,47 @@ print("개체 틀 번호 정리 완료:", src)
 
 **빌드 순서**: `node build.js` → `python fix_ph.py {덱}.pptx` → `python check_paste.py {덱}.pptx`(OK 확인)  
 → `python tools/render-pptx.py {덱}.pptx`(미리보기)
+
+#### 6-15. 낱말 단위 줄바꿈 넣기 (빌드 직후 필수)
+
+5절 「낱말 중간에서 줄을 바꾸지 않음」을 빌드한 덱에 넣고 검사함. 기존 덱에 장표를 얹을 때는 새로 만든 장표만 고르도록  
+`--ids`에 slide_id를 넘김(사용자가 고친 다른 장표는 건드리지 않음).
+
+```python
+# python fix_linebreak.py {덱}.pptx [--ids 973-1022] [--check]
+# 모든 문단(도형, 표 칸, 그룹 안)의 a:pPr에 eaLnBrk="0", latinLnBrk="0"을 넣음. --check는 넣지 않고 빠진 문단 수만 셈
+import sys
+from pptx import Presentation
+from pptx.oxml.ns import qn
+
+path, args = sys.argv[1], sys.argv[2:]
+check = "--check" in args
+ids = None
+if "--ids" in args:
+    lo, hi = map(int, args[args.index("--ids") + 1].split("-"))
+    ids = range(lo, hi + 1)
+prs = Presentation(path)
+missing = done = 0
+for s in prs.slides:
+    if ids is not None and s.slide_id not in ids:
+        continue
+    for p in s._element.iter(qn("a:p")):
+        ppr = p.find(qn("a:pPr"))
+        if check:
+            missing += not (ppr is not None and ppr.get("eaLnBrk") == "0" and ppr.get("latinLnBrk") == "0")
+            continue
+        if ppr is None:
+            ppr = p.makeelement(qn("a:pPr"), {})
+            p.insert(0, ppr)          # a:pPr는 a:p의 첫 자식이어야 함
+        ppr.set("eaLnBrk", "0")
+        ppr.set("latinLnBrk", "0")
+        done += 1
+if check:
+    print("줄바꿈 설정 빠진 문단:", missing)
+    sys.exit(1 if missing else 0)
+prs.save(path)
+print("줄바꿈 설정 넣은 문단:", done)
+```
+
+**빌드 순서에 추가**: `python fix_ph.py` 다음에 `python fix_linebreak.py {덱}.pptx` → `--check`로 0건 확인  
+→ 미리보기에서 줄이 늘어 넘친 칸이 없는지 다시 봄
