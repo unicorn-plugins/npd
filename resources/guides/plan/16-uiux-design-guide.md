@@ -10,7 +10,7 @@
 |--------|----------|----------|
 | 유저스토리 | `docs/plan/design/userstory.md` | Epic → 주요 화면 그룹, User Story → 화면 플로우, AC → 화면 상태/전환 변환 |
 | 유저 저니 맵 | `docs/plan/define/유저저니맵.md` | 감정 저점 UX 대응, 터치포인트-화면 매핑 |
-| 디자인 레퍼런스 | `docs/plan/design/uiux/references/레퍼런스분석.md` | 디자인 톤·레이아웃·컴포넌트 스타일 참고 (있는 경우) |
+| 디자인 레퍼런스 | `docs/plan/design/uiux/references/` | 디자인 톤·레이아웃·컴포넌트 스타일 참고 (있는 경우) |
 
 ## 출력 (이 단계 산출물)
 
