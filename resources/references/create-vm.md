@@ -1,5 +1,15 @@
 # CLOUD별 VM 생성
 
+**사전 작업**:    
+사용자 홈 디렉토리 밑에 '.ssh' 디렉토리 작성     
+```
+cd ~/.ssh   
+```
+위 명령 수행 시 에러가 나면 `.ssh` 디렉토리 작성     
+```
+mkdir ~/.ssh
+```
+  
 ## AWS: EC2(Elastic Compute Cloud) 생성
 ### 시작
 - http://console.aws.amazon.com/ 로그인 
@@ -17,17 +27,8 @@
 ### 출력: 생성된 EC2 클릭하여 확인 
 - Public IP: '퍼블릭 IPv4 주소'
 - SSH Key: 생성시 다운로드  
-  (필수) 다운로드한 SSH Key 파일은 반드시 ~/.ssh 디렉토리로 이동하여 저장하고 Read Only로 변경  
-  ```
-  mkdir ~/.ssh
-  mv ~/Downloads/{SSH Key파일명} ~/.ssh/
-  chmod 400 ~/.ssh/{SSH Key파일명}
-  ```
-  예)
-  ```
-  mv ~/Downloads/my-ec2.pem ~/.ssh/
-  chmod 400 ~/.ssh/my-ec2.pem
-  ```
+  (필수) 다운로드는 `~/.ssh` 디렉토리에 하세요.      
+
 - OS User: ubuntu
 ### 테스트
 ssh ubuntu@{Public IP} -i {SSH Key파일 경로}  
@@ -81,17 +82,8 @@ VM 생성 후 [(필수) VM 접속 Config 파일 생성](#필수-vm-접속-config
 ### 출력: 생성된 VM 클릭하여 확인 
 - Public IP: '기본 NIC 공용 IP'
 - SSH Key: 생성시 다운로드  
-  (필수) 다운로드한 SSH Key 파일은 반드시 ~/.ssh 디렉토리로 이동하여 저장하고 Read Only로 변경  
-  ```
-  mkdir -p ~/.ssh
-  mv ~/Downloads/{SSH Key파일명} ~/.ssh/
-  chmod 400 ~/.ssh/{SSH Key파일명}
-  ```
-  예)
-  ```
-  mv ~/Downloads/my-vm.pem ~/.ssh/
-  chmod 400 ~/.ssh/my-vm.pem
-  ```
+  (필수) 다운로드는 `~/.ssh` 디렉토리에 하세요.    
+
 - OS User: azureuser
 ### 테스트
 ssh azureuser@{Public IP} -i {SSH Key파일 경로}
@@ -154,9 +146,9 @@ VM 생성 후 [(필수) VM 접속 Config 파일 생성](#필수-vm-접속-config
 	```
 - SSH Key 업데이트   
 	```
-	gcloud compute instances add-metadata VM_NAME \
+	gcloud compute instances add-metadata {VM_NAME} \
   --zone=asia-northeast3-a \
-  --metadata ssh-keys="USERNAME:$(cat ~/.ssh/gcp_key.pub)"
+  --metadata ssh-keys="{USERNAME}:$(cat ~/.ssh/gcp_key.pub)"
   ```
 	
   예)
@@ -232,6 +224,6 @@ Host gcp
 ```
 
 설정 후 연결 되는지 테스트 합니다.    
-ssh {Host}
+ssh {Host}   
 예시: ssh aws
 
