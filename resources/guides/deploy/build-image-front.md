@@ -82,9 +82,15 @@ AGENTS.md의 기술스택 정보를 확인하여 아래 결정 트리를 따른�
 .idea/
 .vscode/
 node_modules
+**/node_modules
+**/.next
+.gradle/
+**/.gradle/
 dist
 **/target
 **/build
+!**/build/libs/
+!**/target/*.jar
 **/__pycache__
 *.pyc
 .dart_tool/
@@ -100,6 +106,7 @@ deployment/
 ```
 
 > `deployment/container/`는 Dockerfile과 nginx.conf가 위치하는 경로이므로 제외하지 않는다.
+> `!**/build/libs/`·`!**/target/*.jar`는 JAVA 백엔드 Dockerfile이 복사하는 JAR이므로 제외 대상에서 되살린다 (누락 시 `COPY` 실패).
 
 ### nginx.conf 파일 생성
 

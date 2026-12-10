@@ -140,7 +140,7 @@ Phase 5: 완료 보고
   - 1-7 VM 원격 도구 설치 중 **사전 검증·OS Update·Docker (VM)** 만 설치
 - **생략**: 1-2 로컬 도구(kubectl·kubens·helm·Cloud CLI), 1-3 Cloud CLI 로그인,  
   1-7의 Cloud CLI·kubectl·kubens·helm
-- **JDK**: `BACKEND_STACK` == JAVA일 때만 1-7 `### JDK (VM)` 수행 (VM에서 `./gradlew bootJar` 실행용)
+- **JDK**: 설치 생략 (JAVA는 compose `jar-builder` 컨테이너에서 JAR 빌드, VM 패키지 저장소의 JDK 버전과 무관)
 - **EXPECTED OUTCOME**: VM 접속 정보(`VM.HOST`, `VM.IP`, `VM.USERID`, `VM.KEY파일`) 수집,  
   VM에 Docker·docker compose 설치, AGENTS.md `### deploy-compose > VM_HOST` 기록
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
@@ -187,7 +187,7 @@ Phase 5: 완료 보고
   - `{NPD_PLUGIN_DIR}/resources/guides/deploy-compose/compose-stack-setup.md` ← **필수 로드** (Step B)
   - `{NPD_PLUGIN_DIR}/resources/guides/deploy-compose/compose-webserver.md` ← **필수 로드** (Step 1~4)
 - **TASK**: 통합 compose·서비스별 환경파일·보간용 `.env`·nginx 설정·`runtime-env.js` 작성, `.gitignore` 갱신
-- **EXPECTED OUTCOME**: `deployment/compose/` 하위 산출물 (compose 파일, `nginx/default.conf`, `runtime-env.js`,  
+- **EXPECTED OUTCOME**: `deployment/compose/` 하위 산출물 (compose 파일, `nginx/default.conf`, `runtime/runtime-env.js`,  
   `env.example/`), git 미추적 `env/`·`.env`
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
@@ -207,7 +207,8 @@ Phase 5: 완료 보고
 #### Step 2. compose 빌드·기동 (TASK)
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/deploy-compose/compose-stack-setup.md` ← **필수 로드** (Step C)
-- **TASK**: VM에서 `docker compose config` → (JAVA: `./gradlew bootJar`) → `build` → `up -d` → 상태·내부 health 확인
+- **TASK**: VM에서 `docker compose config` → (JAVA: `docker compose run --rm jar-builder`) → `build` → `up -d`  
+  → 상태·내부 health·백엔드 로그 오류(`ERROR`·DDL 실패) 확인
 - **EXPECTED OUTCOME**: 상시 서비스 `Up`(healthcheck 보유 시 `healthy`), PYTHON 마이그레이션 `Exited (0)`,  
   외부 공개 포트는 게이트웨이만
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
@@ -291,5 +292,6 @@ Phase 5: 완료 보고
 1. Phase 3 / Step 2 → `docker compose ps -a`에서 상시 서비스 `Up`(healthcheck 보유 시 `healthy`),  
    PYTHON 마이그레이션 `Exited (0)`, 게이트웨이 외 `0.0.0.0:` 포트 매핑 없음
 2. PYTHON 백엔드 → 컨테이너 내부 `GET /health` 응답 `{"status":"UP"}`
-3. Phase 4 → `curl -I {PUBLIC_URL}/` 200, 대표 API 200 또는 401, `runtime-env.js` HOST가 `{PUBLIC_URL}`
+3. Phase 4 → `curl -I {PUBLIC_URL}/` 200, 대표 API 200·401·403(5xx 아님), `runtime-env.js` HOST가 `{PUBLIC_URL}/{prefix}`,  
+   `{PUBLIC_URL}/{prefix}/actuator/health` 404
 4. HTTPS 선택 시 → `http://{SSL_DOMAIN}` 301 리다이렉트, `https://{SSL_DOMAIN}` 200
