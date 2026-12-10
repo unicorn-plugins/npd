@@ -26,6 +26,9 @@ ArgoCD GitOps 방식으로 CD를 분리하는 파이프라인을 구축한다.
 - `/npd:deploy` Phase 5 (K8s 배포)까지 완료된 상태 (기존 K8s 매니페스트 `deployment/k8s/` 존재)
 - CI/CD 도구 설치: Phase 1에서 자동 설치 또는 사전 설치 완료 (CI 도구, SonarQube, ArgoCD, Image Registry Credential)
 
+> **compose 배포 프로젝트**: AGENTS.md에 `### deploy`(K8s) 없이 `### deploy-compose`만 있으면 본 스킬 대상이 아님.  
+> `/npd:cicd-compose`(GitHub Actions → VM docker compose 자동 배포, SonarQube·Jenkins·ArgoCD 불필요) 안내 후 종료.
+
 ## 작업 환경 변수 로드
 
 AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.

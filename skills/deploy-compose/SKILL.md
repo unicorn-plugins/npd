@@ -16,6 +16,7 @@ DevOps 엔지니어가 VM 1대에서 docker compose 하나로 백킹서비스·�
 
 - 이미지 레지스트리·K8s 클러스터·Ingress 불필요 (실습·데모용)
 - 운영형 배포(K8s)는 `/npd:deploy`, CI/CD는 `/npd:cicd` 사용 (본 스킬과 독립)
+- 본 스킬로 배포한 스택의 자동 재배포(CI/CD)는 `/npd:cicd-compose` 사용
 
 ## 활성화 조건
 
@@ -257,6 +258,9 @@ Phase 5: 완료 보고
 - 재배포: git pull && docker compose up -d --build
 - 로그: docker compose logs -f {서비스명}
 - 중지: docker compose down (데이터 보존)
+
+### 다음 단계
+- push 시 자동 테스트·재배포: /npd:cicd-compose (GitHub Actions)
 ```
 
 **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`의 `### deploy-compose`를 `Done`으로 표기
