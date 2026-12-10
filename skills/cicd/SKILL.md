@@ -111,6 +111,10 @@ CI 도구에 따라 참조할 가이드 파일이 결정된다. **클라우드�
 > 처음부터 CI/CD가 분리된 파이프라인을 생성한다.
 > 별도의 `_ArgoCD` 변환 단계는 불필요하다.
 
+> **트리거 경로 (GitHub Actions)**: `on.push.paths`는 이미지 결과에 영향을 주는 경로만 포함하는 목록으로 작성  
+> (서비스·공통 모듈 소스, 빌드 설정, `deployment/container/Dockerfile-*`, 자기 workflow 파일, 마지막 줄 `'!**/*.md'`).  
+> `.github/**` 전체를 넣지 않아 다른 파이프라인 수정으로 재빌드되지 않게 함.
+
 ## 진행상황 업데이트 및 재개
 
 `{PROJECT_DIR}/AGENTS.md`에 각 Phase의 Step 완료 시 저장. 최종 완료 시 `Done`으로 표기.

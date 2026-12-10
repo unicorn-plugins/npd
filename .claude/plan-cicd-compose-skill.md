@@ -67,8 +67,8 @@
 | D3 | VM 접근 방식 | **GitHub 호스팅 러너 → SSH** (배포 전용 키) | VM에 self-hosted 러너 설치 |
 | D4 | 소스 반영 | VM에서 `git fetch` → `git merge --ff-only`, 배포 커밋이 `github.sha`와 같은지 확인 | `git reset --hard` |
 | D5 | Private 저장소 인증 | job의 `GITHUB_TOKEN`(contents: read)을 SSH 표준입력으로 전달, `http.extraHeader`로 1회 사용 | VM에 PAT 저장, 배포 키(Deploy key) 등록 |
-| D6 | 테스트 게이트 | 테스트 실패 시 배포 중단 (`workflow_dispatch`의 `skip_tests`로만 생략) | 경고 후 배포 |
-| D7 | 테스트 범위 | JAVA `./gradlew test`, PYTHON 서비스별 `pytest`, AI `pytest`, 프론트엔드 `npm ci` + 빌드 | 백엔드만 |
+| D6 | 배포 게이트 | 빌드 검증 실패 시 배포 중단, 테스트는 `TEST_MODE`(기본 `false`)로 선택 (`skip_checks`로 생략) | 테스트 필수 |
+| D7 | 검증 범위 | 빌드: JAVA `assemble`, PYTHON·AI `compileall`, 프론트 `npm run build` / true면 + 테스트 | 백엔드만 |
 | D8 | 배포 완료 판정 | VM: `docker compose up -d --build --wait --wait-timeout 300`, 러너: `{PUBLIC_URL}` 스모크 테스트 | `ps` 확인만 |
 | D9 | 동시 실행 | `concurrency: compose-deploy` (`cancel-in-progress: false`, 순차 배포) | 최신만 배포 |
 | D10 | 롤백 | 잘못된 커밋을 `git revert` 후 push → 파이프라인이 재배포 (GitOps 방식, 결과서에 안내) | 자동 롤백 |
@@ -143,7 +143,8 @@
 
 ### 5.2 compose-cicd-pipeline.md (Phase 2~4)
 - workflow 골격 (`.github/workflows/compose-cicd.yaml`)
-  - 트리거: `push`(main, `paths-ignore`: `docs/**`, `**/*.md`), `workflow_dispatch`(`skip_tests`)
+  - 트리거: `push`(main, `paths` 포함 목록: 서비스·공통 모듈·빌드 파일·`deployment/**`·workflow·참조 경로,  
+    `'!**/*.md'`), `workflow_dispatch`(`skip_checks`)
   - `permissions: contents: read`, `concurrency` (D9)
   - `test` job: 변경과 무관하게 전체 테스트 (단순성 우선)
 

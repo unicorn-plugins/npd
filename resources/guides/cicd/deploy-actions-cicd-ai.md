@@ -111,7 +111,8 @@ CD는 ArgoCD가 매니페스트 레포지토리 변경을 감지하여 자동 �
       paths:
         - '{ai-서비스-디렉토리}/**'
         - 'deployment/container/Dockerfile-ai'
-        - '.github/**'
+        - '.github/workflows/ai-cicd.yaml'
+        - '!**/*.md'
     pull_request:
       branches: [ main ]
     workflow_dispatch:

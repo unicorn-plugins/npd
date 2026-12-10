@@ -88,7 +88,7 @@ claude plugin update npd@npd
 | `/npd:deploy` | 수동 배포 단계 AI 협업 (DevOps 엔지니어) |
 | `/npd:deploy-compose` | 실습용 배포: VM 1대에 docker compose로 웹서버·전체 서비스 배포 (레지스트리·K8s 불필요) |
 | `/npd:cicd` | 자동 배포 단계 AI 협업 (DevOps 엔지니어) |
-| `/npd:cicd-compose` | 실습용 CI/CD: GitHub Actions로 테스트 후 VM 1대 docker compose 자동 재배포 (SonarQube·Jenkins·ArgoCD 불필요) |
+| `/npd:cicd-compose` | 실습용 CI/CD: GitHub Actions로 빌드 검증(테스트 선택) 후 VM 1대 docker compose 자동 재배포 (SonarQube·Jenkins·ArgoCD 불필요) |
 | `/npd:design-physical-architecture` | 물리 아키텍처 설계 |
 
 ### 시작 하기

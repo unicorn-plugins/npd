@@ -113,13 +113,19 @@ GitHub Actions 기반 CI 파이프라인을 구축한다. CI/CD 분리 구조로
         - 'tsconfig*.json'
         - 'vite.config.ts'
         - 'index.html'
+        # --- Next.js ---
+        # - 'app/**'
+        # - 'next.config.*'
         # --- Flutter ---
         # - 'lib/**'
         # - 'web/**'
         # - 'pubspec.*'
         # - 'analysis_options.yaml'
         # --- 공통 ---
-        - '.github/**'
+        - 'deployment/container/Dockerfile-frontend'
+        - 'deployment/container/nginx.conf'
+        - '.github/workflows/frontend-cicd.yaml'
+        - '!**/*.md'
     pull_request:
       branches: [ main ]
     workflow_dispatch:

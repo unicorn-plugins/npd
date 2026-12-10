@@ -1,6 +1,6 @@
 ---
 name: cicd-compose
-description: 실습용 CI/CD — GitHub Actions로 테스트 후 VM 1대의 docker compose 스택 자동 재배포 (SonarQube·Jenkins·ArgoCD·K8s 불필요)
+description: 실습용 CI/CD — GitHub Actions 빌드 검증(테스트 선택) 후 VM 1대 docker compose 자동 재배포 (SonarQube·Jenkins 불필요)
 type: orchestrator
 user-invocable: true
 ---
@@ -11,10 +11,11 @@ user-invocable: true
 
 ## 목표
 
-DevOps 엔지니어가 GitHub Actions 파이프라인 1개로 `main` 브랜치 push 시 테스트 → VM 소스 반영 →  
+DevOps 엔지니어가 GitHub Actions 파이프라인 1개로 `main` 브랜치 push 시 빌드 검증(테스트 선택) → VM 소스 반영 →  
 docker compose 재빌드·재기동 → 외부 스모크 테스트까지 자동 수행되도록 구성함.
 
 - CI 도구는 GitHub Actions만 사용, SonarQube 연동 없음
+- 테스트는 선택 (`TEST_MODE`, 기본 `false`): 기본은 컴파일·빌드 오류만 배포 전에 차단
 - Jenkins·SonarQube·ArgoCD·K8s·이미지 레지스트리 설치·사용 없음 (`/npd:deploy-compose`가 준비한 VM·Docker만 사용)
 - 운영형 CI/CD(K8s·ArgoCD)는 `/npd:cicd` 사용 (본 스킬과 독립)
 
@@ -41,7 +42,7 @@ AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
 
 | 항목 | 용도 |
 |------|------|
-| `BACKEND_STACK` (JAVA \| PYTHON) | 테스트 단계·배포 스크립트 분기 |
+| `BACKEND_STACK` (JAVA \| PYTHON) | 빌드 검증·테스트 단계·배포 스크립트 분기 |
 | `VM_HOST` | `~/.ssh/config`에서 IP(`HostName`)·사용자(`User`)·키 파일(`IdentityFile`) 조회 |
 | `PUBLIC_URL`, `ACCESS_MODE` | 스모크 테스트 대상 |
 
@@ -78,9 +79,11 @@ AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
 ### cicd-compose
 - 진행 모드: {선택값}
 - BACKEND_STACK: {JAVA|PYTHON}
+- TEST_MODE: {false|true}
 - VM_HOST: {값}
 - PUBLIC_URL: {값}
 - WORKFLOW_FILE: .github/workflows/compose-cicd.yaml
+- 실행 시도: {N}/10 (Phase 3, 마지막 실행 ID {RUN_ID})
 - 마지막 완료 Phase/Step: {Phase X / Step Y}
 ```
 
@@ -94,11 +97,13 @@ Phase 0 / Step 4 완료 후 아래 블록을 조립해 Phase 1 이후 모든 Age
 [CICD정보]
 - ROOT: {ROOT}
 - BACKEND_STACK: {JAVA|PYTHON}
+- TEST_MODE: {false|true}
 - GITHUB_REPO: {org}/{repo} (Private: {true|false}), 기본 브랜치: {main}
 - VM.HOST: {값}, VM.IP: {값}, VM.USERID: {값}, VM.KEY파일: {값}
 - VM_APP_DIR: workspace/{ROOT} (VM 홈 기준 상대경로)
 - PUBLIC_URL: {값}
-- 테스트 대상: 백엔드 {목록}, 프론트엔드 {디렉토리}, AI {디렉토리}
+- 검증 대상: 백엔드 {목록}, 프론트엔드 {디렉토리}, AI {디렉토리}
+- 트리거 경로: 백엔드 {목록}, 공통 모듈 {목록}, 추가 경로 {목록 또는 -}
 ```
 
 ## 워크플로우
@@ -143,11 +148,21 @@ ssh {VM_HOST} 'cd ~/workspace/{ROOT} && git status --short && docker compose -f 
 - `viewerPermission`이 `ADMIN`이 아니면 Secrets 등록 불가 → 저장소 관리자에게 Phase 1 / Step 3 수동 등록 요청
 - VM 저장소에 추적 파일 변경이 있으면 중단하고 사용자에게 보고 (VM 직접 수정 금지 원칙, `git merge --ff-only` 실패 원인)
 
-#### Step 4. 테스트 대상 감지 + [CICD정보] 조립
+#### Step 4. 검증 대상 감지 + 테스트 포함 여부 + [CICD정보] 조립
 
 - 백엔드: JAVA는 루트 Gradle 프로젝트, PYTHON은 `*/.run/*.run.xml`에 `PythonConfigurationType`이 있는 디렉토리
-- 프론트엔드: `package.json`이 있는 디렉토리 (`node_modules` 제외)
+- 프론트엔드: `package.json`과 앱 설정(`next.config.*`·`vite.config.*` 등)이 있는 디렉토리 (`node_modules`·`e2e` 제외)
 - AI 서비스: `deployment/compose/docker-compose.yml`의 AI 서비스 `build.context` 디렉토리
+- 트리거 경로: 위 디렉토리 + (JAVA) `settings.gradle`의 공통 모듈 + compose 볼륨·빌드 스크립트·Dockerfile이 참조하는  
+  저장소 경로 (`compose-cicd-pipeline.md` 1-6 확인 명령)
+- `TEST_MODE`: 아래 질문으로 결정 (자동 진행 모드는 질문 없이 `false`)
+
+<!--ASK_USER-->
+{"title":"테스트 포함 여부","questions":[
+  {"question":"배포 전에 무엇을 검증할까요?\n- 빌드만 검증: 컴파일·빌드 오류만 차단, 빠름 (실습 권장)\n- 테스트 후 배포: 단위·통합 테스트 실패 시 배포 중단 (테스트가 정비된 프로젝트용)","type":"radio","options":["빌드만 검증 (TEST_MODE=false)","테스트 후 배포 (TEST_MODE=true)"]}
+]}
+<!--/ASK_USER-->
+
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 `### cicd-compose` 생성·마지막 완료 Phase/Step 업데이트
 
 ---
@@ -201,8 +216,9 @@ ssh {VM_HOST} 'cd ~/workspace/{ROOT} && git status --short && docker compose -f 
 
 #### Step 2. 로컬 검증
 
-- **TASK**: YAML 파싱(`actionlint` 있으면 함께), `bash -n deploy.sh`, 테스트 명령 로컬 1회 실행(가능한 범위)
-- **EXPECTED OUTCOME**: 문법 오류 0건, 테스트 통과 (실패 시 원인 보고 — 코드 수정은 사용자 확인 후)
+- **TASK**: YAML 파싱(`actionlint` 있으면 함께), `bash -n deploy.sh`,  
+  빌드 검증 명령(`TEST_MODE` == true이면 테스트 포함) 로컬 1회 실행(가능한 범위)
+- **EXPECTED OUTCOME**: 문법 오류 0건, 빌드(·테스트) 통과 (실패 시 원인 보고 — 코드 수정은 사용자 확인 후)
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 ---
@@ -211,8 +227,8 @@ ssh {VM_HOST} 'cd ~/workspace/{ROOT} && git status --short && docker compose -f 
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/cicd-compose/compose-cicd-pipeline.md` ← **필수 로드** (Step 4)
 - **TASK**: 산출물 커밋·push (`"cicd-compose: GitHub Actions 파이프라인"`) → `gh run watch`로 실행 감시  
-  → 실패 시 로그(`gh run view --log-failed`) 분석·수정·재실행 (최대 3회)
-- **EXPECTED OUTCOME**: test·deploy job 성공, VM HEAD = push 커밋, 스모크 테스트 통과
+  → 실패 시 가이드 4-1에 따라 로그 분석·수정·재실행을 **성공할 때까지 반복 (첫 실행 포함 최대 10회)**
+- **EXPECTED OUTCOME**: verify·deploy job 성공, VM HEAD = push 커밋, 스모크 테스트 통과
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 ---
@@ -222,7 +238,7 @@ ssh {VM_HOST} 'cd ~/workspace/{ROOT} && git status --short && docker compose -f 
 #### Step 1. 결과서 작성·커밋 → Agent: devops-engineer
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/cicd-compose/compose-cicd-pipeline.md` ← **필수 로드** (Step 5)
-- **TASK**: `docs/cicd-compose/compose-cicd-result.md` 작성 후 커밋·push (`paths-ignore`로 배포는 재실행되지 않음)
+- **TASK**: `docs/cicd-compose/compose-cicd-result.md` 작성 후 커밋·push (`docs/`·`.md`는 `paths` 밖이라 배포 미실행)
 
 #### Step 2. 완료 보고
 
@@ -230,14 +246,16 @@ ssh {VM_HOST} 'cd ~/workspace/{ROOT} && git status --short && docker compose -f 
 ## CI/CD Compose 구성 완료
 
 ### 파이프라인
-- workflow: .github/workflows/compose-cicd.yaml (push to main → test → deploy → smoke)
+- workflow: .github/workflows/compose-cicd.yaml (push to main → verify → deploy → smoke)
+- TEST_MODE: {false|true}
 - 첫 실행: {run URL} ({성공/실패}, 소요 {분})
 
 ### 배포 대상
 - VM: {VM.HOST} ({VM.IP}), 서비스 주소: {PUBLIC_URL}
 
 ### 운영
-- 수동 실행: gh workflow run compose-cicd.yaml (테스트 생략: -f skip_tests=true)
+- 수동 실행: gh workflow run compose-cicd.yaml (검증 생략: -f skip_checks=true)
+- 테스트 켜기: /npd:cicd-compose 재실행 후 TEST_MODE=true 선택
 - 롤백: git revert {커밋} → push (파이프라인이 재배포)
 - 환경파일 변경: 로컬 수정 → scp → VM에서 bash deployment/compose/scripts/deploy.sh
 ```
@@ -259,18 +277,20 @@ ssh {VM_HOST} 'cd ~/workspace/{ROOT} && git status --short && docker compose -f 
 | 7 | `docker compose down -v`, `docker volume rm`, `git reset --hard` 등 데이터·변경 삭제 명령 사용 금지 |
 | 8 | deploy-compose 산출물(compose·nginx·Dockerfile) 수정이 필요하면 사용자 확인 후 별도 커밋 |
 | 9 | **스택 일관성**: `BACKEND_STACK` == PYTHON이면 Gradle·JDK 단계 사용 금지, PYTHON 블록만 사용 |
+| 10 | 파이프라인 실패 시 성공할 때까지 수정·재실행 반복, **최대 10회** (사용자 권한·기능 변경·데이터 삭제가 필요하면 즉시 중단·확인) |
 
 ## 완료 조건
 
-- [ ] Phase 0 완료 (진행 모드, 배포 정보 복원, 환경 점검, `[CICD정보]` 조립)
+- [ ] Phase 0 완료 (진행 모드, 배포 정보 복원, 환경 점검, `TEST_MODE` 결정, `[CICD정보]` 조립)
 - [ ] Phase 1 완료 (배포 전용 키 등록, 22 포트 허용 확인, Secrets 2개·Variables 4개 등록)
 - [ ] Phase 2 완료 (workflow·`deploy.sh` 작성, 로컬 검증 통과)
-- [ ] Phase 3 완료 (첫 실행 test·deploy 성공, 스모크 테스트 통과)
+- [ ] Phase 3 완료 (첫 실행 verify·deploy 성공, 스모크 테스트 통과)
 - [ ] Phase 4 완료 (결과서 커밋, 완료 보고, `### cicd-compose` `Done` 표기)
 
 ## 검증 프로토콜
 
-1. `grep -niE "sonar|jenkins|argocd|kubectl|StrictHostKeyChecking=no" .github/workflows/compose-cicd.yaml` 결과 0건
+1. `grep -niE "sonar|jenkins|argocd|kubectl|StrictHostKeyChecking=no" .github/workflows/compose-cicd.yaml` 결과 0건,  
+   `on.push.paths`에 `[CICD정보] > 트리거 경로` 전부와 `deployment/**`·workflow 파일·`'!**/*.md'` 존재
 2. `gh secret list` → `VM_SSH_KEY`, `VM_KNOWN_HOSTS`  
    `gh variable list` → `VM_HOST`, `VM_USER`, `VM_APP_DIR`, `PUBLIC_URL`
 3. `gh run list --workflow compose-cicd.yaml -L 1` → `completed success`

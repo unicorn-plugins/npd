@@ -132,7 +132,12 @@ GitHub Actions 기반 CI 파이프라인을 구축한다. CI/CD 분리 구조로
         - '{서비스명3}/**'
         - '{서비스명N}/**'
         - 'common/**'
-        - '.github/**'
+        - 'build.gradle'
+        - 'settings.gradle'
+        - 'gradle/**'
+        - 'deployment/container/Dockerfile-backend'
+        - '.github/workflows/backend-cicd.yaml'
+        - '!**/*.md'
     pull_request:
       branches: [ main ]
     workflow_dispatch:
@@ -429,7 +434,9 @@ GitHub Actions 기반 CI 파이프라인을 구축한다. CI/CD 분리 구조로
         - '*/pyproject.toml'
         - '*/alembic/**'
         - '*/alembic.ini'
-        - '.github/**'
+        - 'deployment/container/Dockerfile-backend'
+        - '.github/workflows/backend-cicd.yaml'
+        - '!**/*.md'
         # AI 서비스 디렉토리가 있으면 마지막에 제외 패턴 추가 (AI 파이프라인과 분리)
         # - '!{AI서비스디렉토리}/**'
     pull_request:

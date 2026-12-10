@@ -122,10 +122,15 @@ AI 서비스를 제외한 백엔드 서비스에 적용할 기술스택을 선�
 - 선택된 값을 `{BACKEND_STACK}` 변수에 바인딩하고, `AGENTS.md`의 `### design` 진행상황 섹션에 기록
 - 스택별 참조 표준: `{NPD_PLUGIN_DIR}/resources/guides/design/common-principles.md`의 "백엔드 스택별 참조 표준"
 
-#### Step 2. 패키지 네이밍 정보 확인
+#### Step 2. 시스템 네이밍 정보 확인
 
 시스템 네이밍에 필요한 정보를 사용자에게 확인하고 프로젝트 `AGENTS.md`에 기록합니다.  
 `{BACKEND_STACK}`에 해당하는 ASK_USER 블록 하나만 사용합니다.  
+
+- (중요) Step 1 응답을 받아 `{BACKEND_STACK}`이 정해진 뒤에 질문합니다.  
+  Step 1과 한 번에 묶어 묻지 않습니다(스택에 따라 질문 문구·용도가 다르기 때문).  
+- (중요) Python/FastAPI이면 Java 패키지명을 언급하지 않습니다.  
+  ORG·ROOT가 컨테이너 이미지·배포 리소스 이름에만 쓰인다는 점을 예시와 함께 먼저 알립니다.  
 
 - `{BACKEND_STACK}` = Java/Spring Boot
 
@@ -140,8 +145,8 @@ AI 서비스를 제외한 백엔드 서비스에 적용할 기술스택을 선�
 
 <!--ASK_USER-->
 {"title":"시스템 네이밍 정보","questions":[
-  {"question":"회사/조직명(ORG)을 입력해 주세요.\n컨테이너 이미지·배포 리소스 이름에 사용합니다. 예) unicorn","type":"text"},
-  {"question":"대표 시스템명(ROOT, Root Project명)을 입력해 주세요.\n프로젝트·배포 리소스 이름에 사용합니다. 예) lifesub","type":"text"}
+  {"question":"Python 스택은 Java 패키지명을 쓰지 않으므로, ORG·ROOT는 컨테이너 이미지와 배포 리소스 이름에만 씁니다.\n(예: unicorn/lifesub-member, 코드 폴더는 {service-name}/app/...)\n회사/조직명(ORG)을 입력해 주세요. 예) unicorn","type":"text"},
+  {"question":"대표 시스템명(ROOT, Root Project명)을 입력해 주세요.\n이미지·배포 리소스 이름의 앞머리가 됩니다. 예) lifesub → unicorn/lifesub-member","type":"text"}
 ]}
 <!--/ASK_USER-->
 
@@ -287,7 +292,7 @@ AI 서비스를 제외한 백엔드 서비스에 적용할 기술스택을 선�
 
 ##### Step 3-1. 패키지 네이밍 정보 확인
 
-> Phase 0 / Step 2에서 패키지 네이밍 정보(ORG, ROOT)를 사전 수집하였습니다.  
+> Phase 0 / Step 2에서 시스템 네이밍 정보(ORG, ROOT)를 사전 수집하였습니다.  
 > `AGENTS.md`의 `### design` 진행상황 섹션에서 값을 참조합니다.  
 > `{BACKEND_STACK}`이 Python/FastAPI이면 Java 패키지명 대신 `{service-name}/app/...` 디렉토리 구조를 사용합니다.
 
