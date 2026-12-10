@@ -78,6 +78,8 @@ jobs:
 
       # >>> AI 서비스 단계 (1-3) <<<
 
+      # >>> MCP 서버 단계 (MCP 서버 포함 시, mcp-server-deploy.md 9절) <<<
+
       # >>> 프론트엔드 단계 (1-4) <<<
 
   deploy:
@@ -146,6 +148,11 @@ jobs:
             c=$(code "$prefix"); echo "$prefix -> $c"
             { [ "$c" -ge 200 ] && [ "$c" -lt 500 ]; } || fail=1
           done < <(grep -oE 'location /[a-z0-9-]+/' deployment/compose/nginx/default.conf | awk '{print $2}' | sort -u)
+          # MCP 서버 포함 시만: 토큰 없는 요청은 401이어야 함 (인증·라우팅 확인)
+          if grep -q 'location = /mcp' deployment/compose/nginx/default.conf; then
+            c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 -X POST "$PUBLIC_URL/mcp" || true)
+            echo "/mcp -> $c"; [ "$c" = 401 ] || fail=1
+          fi
           exit $fail
 ```
 
@@ -330,6 +337,7 @@ jobs:
 
 ```yaml
       - '{AI_DIR}/**'
+      - 'mcp-server/**'        # MCP 서버 포함 시만
       - '{FRONTEND_DIR}/**'
       - 'deployment/**'
       - '.github/workflows/compose-cicd.yaml'

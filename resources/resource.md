@@ -54,6 +54,7 @@ npd 플러그인에 포함된 공유자원 목록.
 | mcp | mcp-server-dev | MCP 어댑터 서버 구현 (Python SDK v2, MCP 2026-07-28, MRTR·변경 알림·캐시 힌트) | [상세](guides/mcp/mcp-server-dev.md) |
 | mcp | mcp-server-auth | MCP 서버 인증 (서비스 토큰·JWT 전달·OAuth 2.1 리소스 서버) | [상세](guides/mcp/mcp-server-auth.md) |
 | mcp | mcp-server-test | MCP 서버 단위·연동 검증, Claude Code·Codex 등록, 결과서 | [상세](guides/mcp/mcp-server-test.md) |
+| mcp | mcp-server-deploy | MCP 서버 배포 (Dockerfile, VM 컨테이너·K8s·compose, CI/CD, 프록시 설정) — 배포 스킬 4종에서 참조 | [상세](guides/mcp/mcp-server-deploy.md) |
 | tools | mermaid-guide | Mermaid 다이어그램 작성 가이드 | [상세](guides/tools/mermaid-guide.md) |
 | tools | plantuml-guide | PlantUML 다이어그램 작성 가이드 | [상세](guides/tools/plantuml-guide.md) |
 

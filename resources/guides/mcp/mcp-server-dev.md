@@ -116,6 +116,8 @@ pytest=={설치된 버전}
 MCP_TRANSPORT=stdio
 MCP_HOST=127.0.0.1
 MCP_PORT=8090
+# 배포(컨테이너·다중 인스턴스) 시 true (6장)
+MCP_STATELESS_HTTP=false
 # 백엔드 기본 URL (설계서 1장, 서비스가 여러 개면 서비스별로 추가)
 BACKEND_BASE_URL=http://localhost:8081
 BACKEND_TIMEOUT_SECONDS=10
@@ -152,6 +154,7 @@ class Settings:
     transport: str = field(default_factory=lambda: os.getenv("MCP_TRANSPORT", "stdio"))
     host: str = field(default_factory=lambda: os.getenv("MCP_HOST", "127.0.0.1"))
     port: int = field(default_factory=lambda: int(os.getenv("MCP_PORT", "8090")))
+    stateless_http: bool = field(default_factory=lambda: os.getenv("MCP_STATELESS_HTTP", "false").lower() == "true")
     backend_base_url: str = field(default_factory=lambda: os.environ["BACKEND_BASE_URL"])
     backend_timeout: float = field(default_factory=lambda: float(os.getenv("BACKEND_TIMEOUT_SECONDS", "10")))
     auth_mode: str = field(default_factory=lambda: os.getenv("MCP_AUTH_MODE", "service-token"))
@@ -277,6 +280,8 @@ def _error_message(response: httpx.Response) -> str:
 from typing import Annotated, Any
 
 from pydantic import BaseModel, Field
+from starlette.requests import Request
+from starlette.responses import JSONResponse
 
 from mcp.server import CacheHint
 from mcp.server.mcpserver import (
@@ -341,6 +346,11 @@ def build_mcp_server(backend: BackendApiPort, **server_options: Any) -> MCPServe
         },
         **server_options,
     )
+
+    @mcp.custom_route("/health", methods=["GET"])
+    async def health(request: Request) -> JSONResponse:
+        """컨테이너·K8s 헬스체크(HTTP 전송 전용). custom_route는 인증을 적용하지 않음."""
+        return JSONResponse({"status": "UP"})
 
     @mcp.tool()
     async def search_reservations(keyword: str = "", page: int = 0, size: int = 20) -> ReservationPage:
@@ -478,10 +488,16 @@ if __name__ == "__main__":
             host=settings.host,
             port=settings.port,
             streamable_http_path="/mcp",  # 모든 메시지가 이 한 주소로 POST됨
+            stateless_http=settings.stateless_http,  # 배포(다중 인스턴스) 시 true
         )
 ```
 
-- 컨테이너 배포가 필요하면 `MCP_HOST=0.0.0.0`으로 실행하고 앞단에 HTTPS 프록시를 둠 (인증 방식 B·C 필수)
+**바인딩 주소와 인스턴스 규칙**
+- `MCP_HOST=127.0.0.1`(로컬 기본값)이면 SDK가 DNS 리바인딩 보호를 자동으로 켜서 Host 헤더가 `localhost`·`127.0.0.1`인  
+  요청만 받음 → 리버스 프록시(nginx·Ingress) 뒤에서는 요청이 거부됨
+- 컨테이너 배포 시 `MCP_HOST=0.0.0.0`, `MCP_STATELESS_HTTP=true`로 실행하고 앞단에 HTTPS 프록시를 둠 (인증 방식 B·C 필수).  
+  `stateless_http=true`면 서버 메모리에 연결 상태를 두지 않으므로 인스턴스를 여러 개로 늘려도 동작함
+- 배포 절차는 `{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 참조
 
 ### 7. README 작성
 
@@ -504,4 +520,5 @@ if __name__ == "__main__":
 - [ ] URL·포트·토큰·키 하드코딩 0건 (모두 `.env`·`Settings`)
 - [ ] `app/` 하위 stdout 출력(`print`) 0건 (`grep -rn "print(" mcp-server/app/`)
 - [ ] MRTR 사용 시 `MCP_REQUEST_STATE_KEY` 외부화
+- [ ] HTTP 전송 시 `GET /health` 200 (배포 헬스체크용, 인증 없이 응답)
 - [ ] `mcp-server/README.md` 작성

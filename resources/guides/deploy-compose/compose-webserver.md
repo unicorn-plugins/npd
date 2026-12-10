@@ -50,6 +50,7 @@
 | `/enroll/` | `ENROLL_HOST` | enroll-svc | `enroll-svc:8080` |
 | `/edumng/` | `EDUMNG_HOST` | edumng-svc | `edumng-svc:8081` |
 | `/ai/` | `AI_HOST` | ai-svc | `ai-svc:8000` |
+| `/mcp` (정확히 일치) | - | mcp-server | `mcp-server:8090` (MCP 서버 포함 시, `mcp/mcp-server-deploy.md` 7절) |
 | `/` | - | frontend | `frontend:8080` |
 
 ---

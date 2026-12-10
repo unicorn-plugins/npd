@@ -21,7 +21,8 @@ MVP 주제를 입력하면 도메인 전문가 에이전트를 자동 생성하�
 - 설계 단계: 아키텍처→논리설계→시퀀스→API→클래스/데이터→AI연동 설계 7개 산출물
 - 개발 단계: 공통모듈→DB→백엔드→프론트→AI기능→테스트 순 구현
 - 배포 단계: Docker 빌드→컨테이너 검증→K8s 배포→CI/CD 파이프라인 자동 구성
-- MCP 단계: 개발한 애플리케이션 API를 MCP 서버(Python SDK v2, MCP 2026-07-28)로 노출하고 Claude Code에 등록
+- MCP 단계: 개발한 애플리케이션 API를 MCP 서버(Python SDK v2, MCP 2026-07-28)로 노출하고 Claude Code에 등록  
+  (HTTP 전송·JWT/OAuth 인증이면 deploy·deploy-compose·cicd·cicd-compose가 MCP 서버를 함께 배포)
 
 ---
 
@@ -74,7 +75,7 @@ claude plugin update npd@npd
 6. /npd:deploy-compose → 실습용 배포 단계 (VM 1대 docker compose, deploy 대안)
 7. /npd:cicd     → CI/CD 파이프라인 구축 단계 (DevOps 엔지니어)
 7. /npd:cicd-compose → 실습용 CI/CD 단계 (GitHub Actions → VM docker compose, deploy-compose 후 cicd 대안)
-(선택) /npd:mcp → 개발 완료 후 애플리케이션 API를 MCP 서버로 노출 (AI 엔지니어·QA)
+(선택) /npd:mcp → 개발 완료 후 애플리케이션 API를 MCP 서버로 노출 (AI 엔지니어·QA, 배포 단계 전에 수행하면 함께 배포)
 ```
 
 ### 명령어 목록

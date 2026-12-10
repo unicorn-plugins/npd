@@ -89,6 +89,15 @@ ELSE IF CI_TOOL == GitHubActions:
   - Jenkins: `deployment/cicd/Jenkinsfile-ai`, `docs/cicd/deploy-jenkins-cicd-ai-result.md`
   - GitHub Actions: `.github/workflows/ai-cicd.yaml`, `docs/cicd/deploy-actions-cicd-ai-result.md`
 
+### Step 3-1. MCP 서버 CI/CD 파이프라인 작성 (`[실행정보]`에 `MCP_SERVICE`가 있을 때만)
+
+- **GUIDE**: Step 3과 같은 AI 서비스 가이드 + `{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 8절 치환표
+- **TASK**: AI 서비스 템플릿을 그대로 복제하고 치환표의 항목만 바꿈 (서비스명·디렉토리 `mcp-server`, `Dockerfile-mcp`,  
+  의존성 `pip install -r requirements-dev.txt pytest-cov`, manifest 경로 `mcp-server/kustomize/overlays/{env}`)
+- **EXPECTED OUTCOME**:
+  - Jenkins: `deployment/cicd/Jenkinsfile-mcp`, Job `{SYSTEM_NAME}-mcp`, `docs/cicd/deploy-jenkins-cicd-mcp-result.md`
+  - GitHub Actions: `.github/workflows/mcp-cicd.yaml`, `docs/cicd/deploy-actions-cicd-mcp-result.md`
+
 ---
 
 ## Step 4. 소스 레포지토리 Push (POST_ACTION)

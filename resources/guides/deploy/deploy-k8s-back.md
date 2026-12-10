@@ -68,6 +68,7 @@ AGENTS.md와 Python 실행 구성(`.run/*.run.xml`)에서 확인.
 - 서비스명: 프로젝트 루트 하위 디렉토리 중 `{서비스명}/.run/{서비스명}.run.xml`이 있고  
   `type="PythonConfigurationType"`인 디렉토리명
 - AI 서비스는 실행 구성이 없어 자동 제외됨 (`deploy-k8s-ai.md`에서 배포)
+- MCP 서버(`mcp-server/`)도 실행 구성이 없어 자동 제외됨 (`mcp/mcp-server-deploy.md` 5절에서 배포)
 - 실행 구성을 찾지 못하면 `docs/develop/dev-plan.md`의 서비스 목록으로 보완
 - DB 사용 서비스: `{서비스명}/alembic.ini`가 있는 서비스 (마이그레이션 Job 작성 대상)
 
@@ -120,6 +121,7 @@ ls */alembic.ini                                                         # DB �
   | Azure | `webapprouting.kubernetes.azure.com` | - | AKS Automatic에 자동 내장 |
   | GCP | (지정하지 않음) | `kubernetes.io/ingress.class: "gce"` | GKE Autopilot에 자동 내장 |
 
+- MCP 서버 배포 대상이면 이 Ingress에 `/mcp` 경로를 추가 (`{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 5절)
 - API Gateway 서비스가 없는 경우 Ingress에서 각 백엔드 서비스 연결
 <!-- IF BACKEND_STACK == JAVA -->
   - path: 각 서비스 별 Controller 클래스의 '@RequestMapping'과 클래스 내 메소드의 매핑정보를 읽어 지정

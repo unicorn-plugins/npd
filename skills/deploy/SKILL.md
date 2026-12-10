@@ -45,6 +45,9 @@ Phase 0 시작 시 아래 순서로 `BACKEND_STACK`(JAVA | PYTHON)을 결정하�
   `{NPD_PLUGIN_DIR}/resources/guides/develop/conditional-branching-protocol.md`
 - 모든 devops-engineer 호출 프롬프트에 `BACKEND_STACK` 값을 `[실행정보]`와 함께 명시
 - AI 서비스 배포는 `BACKEND_STACK`과 무관하게 Python 기준
+- MCP 서버(`mcp-server/`, `/npd:mcp` 산출물)는  
+  `{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 1절 조건을 만족할 때만 배포 대상에 포함.  
+  Phase 2 / Step 5에서 판정해 `[실행정보]`에 `- MCP 서버: {포함 | 제외(사유)}` 줄로 기록하고, 포함 시 아래 MCP 행을 수행
 
 ## 에이전트 호출 규칙
 
@@ -82,6 +85,7 @@ Phase 0 시작 시 아래 순서로 `BACKEND_STACK`(JAVA | PYTHON)을 결정하�
 - VM_HOST: {값} (Phase 1 / Step 5에서 기록)
 - K8S_CLUSTER, K8S_NAMESPACE: {값} (Phase 2 / Step 3 완료 후 기록)
 - BACKEND_STACK: {JAVA|PYTHON} (Phase 0 시작 시 기록, `/npd:cicd` 재사용)
+- MCP_SERVER: {포함|제외} (Phase 2 / Step 5에서 기록, `/npd:cicd` 재사용)
 - 마지막 완료 Phase/Step: {Phase X / Step Y}
 ```
 
@@ -196,7 +200,9 @@ kubectx 기반 자동 감지·필터링·컨텍스트 전환·NAMESPACE 결정.
 Step 4-1 일괄 기본값 + Step 4-2 서비스별 예외 → core/MB → millicore/Mi 변환.
 
 #### Step 5. 실행정보 조립 + 상태 기록
-Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_CLUSTER, K8S_NAMESPACE 추가 기록).
+Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_CLUSTER, K8S_NAMESPACE 추가 기록).  
+MCP 서버 배포 대상 판정(`{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 1절) 결과를  
+`[실행정보]`와 `### deploy > MCP_SERVER`에 기록.
 **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 ---
@@ -213,13 +219,14 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 
 #### Step 2. 백엔드·프론트엔드·AI 병렬 빌드 & 푸시 (TASK)
 
-3개 서비스를 **서브에이전트로 병렬 실행**한다. 각 에이전트는 해당 가이드를 참조하여 Dockerfile 작성 → 이미지 빌드 → 레지스트리 푸시를 수행한다.
+3개 서비스(MCP 서버 포함 시 4개)를 **서브에이전트로 병렬 실행**한다. 각 에이전트는 해당 가이드를 참조하여 Dockerfile 작성 → 이미지 빌드 → 레지스트리 푸시를 수행한다.
 
 | 서비스 | GUIDE | 주요 산출물 |
 |--------|-------|-----------|
 | 백엔드 | `{NPD_PLUGIN_DIR}/resources/guides/deploy/build-image-back.md` | `deployment/container/Dockerfile-backend` (스택별 내용) |
 | 프론트엔드 | `{NPD_PLUGIN_DIR}/resources/guides/deploy/build-image-front.md` | `deployment/container/Dockerfile-frontend`, `nginx.conf` |
 | AI | `{NPD_PLUGIN_DIR}/resources/guides/deploy/build-image-ai.md` | `deployment/container/Dockerfile-ai` |
+| MCP (포함 시) | `{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 2~3절 (빌드·푸시 명령은 `build-image-ai.md`) | `deployment/container/Dockerfile-mcp` |
 
 - **CONTEXT**: Phase 2 / Step 5에서 조립된 `[실행정보]` 블록을 각 에이전트 프롬프트에 포함
 - **EXPECTED OUTCOME**: Dockerfile 생성, 이미지 빌드 성공, 이미지 푸시 성공
@@ -241,7 +248,8 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/deploy/vm-git-sync.md` ← **필수 로드**
 - **모드**: 모드 B (Phase 진입 전 동기화 + `.env` scp)
-- **EXPECTED OUTCOME**: VM `~/workspace/{ROOT}`에 최신 소스 + `.env` 파일 적재 (AI 서비스 컨테이너 `--env-file` 참조용)
+- **EXPECTED OUTCOME**: VM `~/workspace/{ROOT}`에 최신 소스 + `.env` 파일 적재 (AI 서비스 컨테이너 `--env-file` 참조용)  
+  MCP 서버 포함 시 `mcp-server/.env.deploy` 작성(`{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 2·4절) 후 함께 전송
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 #### Step 2. VM 백킹서비스 배포 (선행)
@@ -256,16 +264,19 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 
 #### Step 3. 백엔드·프론트엔드·AI 병렬 컨테이너 실행 (TASK)
 
-3개 서비스를 **서브에이전트로 병렬 실행**한다. 각 에이전트는 해당 가이드를 참조하여 컨테이너를 실행하고 정상 동작을 확인한다.
+3개 서비스를 **서브에이전트로 병렬 실행**한다. 각 에이전트는 해당 가이드를 참조하여 컨테이너를 실행하고 정상 동작을 확인한다.  
+MCP 서버는 백엔드 컨테이너가 정상 실행된 뒤 실행함 (백엔드 API 호출 확인 필요).
 
 | 서비스 | GUIDE |
 |--------|-------|
 | 백엔드 | `{NPD_PLUGIN_DIR}/resources/guides/deploy/run-container-back.md` |
 | 프론트엔드 | `{NPD_PLUGIN_DIR}/resources/guides/deploy/run-container-front.md` |
 | AI | `{NPD_PLUGIN_DIR}/resources/guides/deploy/run-container-ai.md` |
+| MCP (포함 시, 백엔드 후) | `{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 4절 |
 
 - **CONTEXT**: Phase 2 / Step 5에서 조립된 `[실행정보]` 블록을 각 에이전트 프롬프트에 포함
-- **EXPECTED OUTCOME**: 백엔드·프론트엔드·AI 서비스 컨테이너 정상 실행 확인, `docs/deploy/run-container-{back,front,ai}-result.md` 작성
+- **EXPECTED OUTCOME**: 백엔드·프론트엔드·AI 서비스(·MCP) 컨테이너 정상 실행 확인,  
+  `docs/deploy/run-container-{back,front,ai,mcp}-result.md` 작성
 - **테스트 데이터**: 병렬 실행 완료 후 `test-data/load.py`가 있으면 VM `~/workspace/{ROOT}`에서  
   `python3 test-data/load.py --if-empty` 실행 (비어 있는 DB에만 적재, `develop/test-data-setup.md` 7)
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
@@ -294,7 +305,8 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 
 #### Step 2. K8s 매니페스트 작성 및 배포 (TASK)
 
-- **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/deploy/deploy-k8s-back.md`, `{NPD_PLUGIN_DIR}/resources/guides/deploy/deploy-k8s-front.md`, `{NPD_PLUGIN_DIR}/resources/guides/deploy/deploy-k8s-ai.md`
+- **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/deploy/deploy-k8s-back.md`, `{NPD_PLUGIN_DIR}/resources/guides/deploy/deploy-k8s-front.md`, `{NPD_PLUGIN_DIR}/resources/guides/deploy/deploy-k8s-ai.md`  
+  MCP 서버 포함 시 `{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 5절 (백엔드 Ingress에 `/mcp` 경로 추가)
 - **CONTEXT**: Phase 2 / Step 5에서 조립된 `[실행정보]` 블록을 프롬프트에 포함
 - **TASK**: K8s Deployment, Service, Ingress 매니페스트를 작성하고 배포  
   (PYTHON 백엔드의 DB 사용 서비스는 Alembic 마이그레이션 Job 완료 후 Deployment 적용)  
@@ -307,7 +319,9 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 #### Step 3. Nginx Web Server Proxy 설정 (POST_ACTION)
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/deploy/nginx-proxy-setup.md` ← **필수 로드**
-- **TASK**: 위 GUIDE에 따라 Web Server 확인 → SSL 인증서 발급 → Frontend·API 두 server 블록 Nginx conf 작성 → 재시작 → CORS 확인
+- **TASK**: 위 GUIDE에 따라 Web Server 확인 → SSL 인증서 발급 → Frontend·API 두 server 블록 Nginx conf 작성 → 재시작 → CORS 확인  
+  MCP 서버 포함 시 API server 블록에 `location = /mcp` 추가 후 외부 확인  
+  (`{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 6절)
 - **EXPECTED OUTCOME**: 외부 HTTPS 접근 가능 (`https://{SSL_DOMAIN}`, `https://api.{SSL_DOMAIN}`)
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
@@ -327,11 +341,13 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 - 백엔드 컨테이너: 빌드 및 배포 완료
 - 프론트엔드 컨테이너: 빌드 및 배포 완료
 - AI 서비스 컨테이너: 빌드 및 배포 완료
+- MCP 서버 컨테이너: {빌드 및 배포 완료 | 제외(사유)}
 - K8s 배포: 완료
 
 ### 접속 정보
 - 백엔드 API: {URL}
 - 프론트엔드: {URL}
+- MCP 서버: https://api.{SSL_DOMAIN}/mcp (포함 시, Claude Code 등록 명령 함께 안내)
 ```
 
 **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
@@ -353,8 +369,8 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 - [ ] Phase 0 / Step 1~2 완료 (진행 모드 결정·자동 진행 시 VM Host 사전 수집)
 - [ ] Phase 1 / Step 1~8 완료 (CLOUD 판단·로컬/VM 도구 설치·VM 접속 정보 수집)
 - [ ] Phase 2 / Step 1~5 완료 (이미지 레지스트리·K8s 클러스터·리소스 정보 수집·`[실행정보]` 조립·AGENTS.md 상태 기록)
-- [ ] Phase 3 / Step 1~3 완료 (VM 소스 동기화·백엔드/프론트/AI Dockerfile 생성·이미지 빌드·푸시·산출물 커밋)
-- [ ] Phase 4 / Step 1~4 완료 (VM 백킹서비스 healthy·컨테이너 실행 검증, `docs/deploy/backing-service-container-result.md`, `docs/deploy/run-container-{back,front,ai}-result.md` 생성)
+- [ ] Phase 3 / Step 1~3 완료 (VM 소스 동기화·백엔드/프론트/AI(·MCP) Dockerfile 생성·이미지 빌드·푸시·산출물 커밋)
+- [ ] Phase 4 / Step 1~4 완료 (VM 백킹서비스 healthy·컨테이너 실행 검증, `docs/deploy/backing-service-container-result.md`, `docs/deploy/run-container-{back,front,ai}-result.md` 생성, MCP 포함 시 `run-container-mcp-result.md`)
 - [ ] Phase 5 / Step 1~3 완료 (K8s 백킹서비스·매니페스트 배포·Nginx Proxy(HTTPS) 설정, `docs/deploy/backing-service-k8s-result.md` 생성)
 - [ ] Phase 6 / Step 1: 배포 완료 보고 출력
 - [ ] 검증 프로토콜을 통과함
@@ -368,6 +384,7 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 4. Phase 5 / Step 3 Nginx Proxy → 외부 HTTPS 접근 가능 확인 (`curl -I https://{SSL_DOMAIN}`)
 5. PYTHON 백엔드: 컨테이너·Pod의 `GET /health` 응답 `{"status":"UP"}`, 마이그레이션 Job `Complete` 확인
 6. 테스트 데이터 사용 시: 적재 Job `Complete`, 테스트 계정으로 로그인 가능
+7. MCP 서버 포함 시: `/health` 200, 토큰 없는 `POST https://api.{SSL_DOMAIN}/mcp` 401, 스모크 클라이언트 시나리오 PASS
 
 ## 상태 정리
 

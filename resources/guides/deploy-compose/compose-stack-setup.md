@@ -61,9 +61,12 @@
 - DB 사용 여부: 서비스 디렉토리에 `alembic.ini`가 있으면 DB 사용 → 마이그레이션 서비스 추가
 <!-- ENDIF -->
 - 프론트엔드: `package.json`(React/Vue/Next.js) 또는 `pubspec.yaml`(Flutter)이 있는 디렉토리
-- AI 서비스: `pyproject.toml` 또는 `requirements.txt`가 있는 AI 디렉토리
+- AI 서비스: `pyproject.toml` 또는 `requirements.txt`가 있는 AI 디렉토리 (`mcp-server/` 제외)
   (`run_api.py`가 없는 이전 구조면 서비스 자체 `Dockerfile` 재사용, B-5 참조)
 - 백킹서비스: 루트 `docker-compose.yml`의 서비스 중 `profiles`가 없는 항목 (mock 제외)
+- MCP 서버: `mcp-server/run_mcp.py`가 있고  
+  `{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 1절 조건을 만족하면 `mcp-server` 추가  
+  (서비스 블록·환경 파일·nginx location·검증은 같은 가이드 7절, VM 사양에 256MB 추가)
 
 ### VM 권장 사양
 

@@ -74,6 +74,11 @@ scp .env {VM.HOST}:~/workspace/{ROOT}/.env
 
 > `.env`는 `.gitignore`에 포함되어 git으로 전달되지 않으므로 `scp`로 직접 복사한다.
 > AI 서비스 컨테이너 실행 시 `--env-file`로 참조한다.
+> MCP 서버 배포 대상이면 `mcp-server/.env.deploy`도 같은 방식으로 복사한다 ({NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md 4절):
+>
+> ```bash
+> scp mcp-server/.env.deploy {VM.HOST}:~/workspace/{ROOT}/mcp-server/.env.deploy
+> ```
 
 ---
 

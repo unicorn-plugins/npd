@@ -56,7 +56,7 @@ NPD 플러그인의 사용 가능한 명령어와 사용법을 즉시 출력함.
 5. /npd:deploy-compose → 실습용 VM 단일 배포 (deploy 대안)
 5. /npd:cicd       → 자동 배포
 5. /npd:cicd-compose → 실습용 VM 자동 배포 (deploy-compose 후, cicd 대안)
-(선택) /npd:mcp   → 앱 API를 MCP 서버로 노출 (develop 완료 후)
+(선택) /npd:mcp   → 앱 API를 MCP 서버로 노출 (develop 완료 후, 배포 전에 하면 배포 스킬이 함께 배포)
 ```
 
 ### 팁

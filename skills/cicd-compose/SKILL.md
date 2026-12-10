@@ -102,7 +102,7 @@ Phase 0 / Step 4 완료 후 아래 블록을 조립해 Phase 1 이후 모든 Age
 - VM.HOST: {값}, VM.IP: {값}, VM.USERID: {값}, VM.KEY파일: {값}
 - VM_APP_DIR: workspace/{ROOT} (VM 홈 기준 상대경로)
 - PUBLIC_URL: {값}
-- 검증 대상: 백엔드 {목록}, 프론트엔드 {디렉토리}, AI {디렉토리}
+- 검증 대상: 백엔드 {목록}, 프론트엔드 {디렉토리}, AI {디렉토리}, MCP {mcp-server | 없음}
 - 트리거 경로: 백엔드 {목록}, 공통 모듈 {목록}, 추가 경로 {목록 또는 -}
 ```
 
@@ -153,6 +153,8 @@ ssh {VM_HOST} 'cd ~/workspace/{ROOT} && git status --short && docker compose -f 
 - 백엔드: JAVA는 루트 Gradle 프로젝트, PYTHON은 `*/.run/*.run.xml`에 `PythonConfigurationType`이 있는 디렉토리
 - 프론트엔드: `package.json`과 앱 설정(`next.config.*`·`vite.config.*` 등)이 있는 디렉토리 (`node_modules`·`e2e` 제외)
 - AI 서비스: `deployment/compose/docker-compose.yml`의 AI 서비스 `build.context` 디렉토리
+- MCP 서버: compose 파일에 `mcp-server` 서비스(`Dockerfile-mcp`)가 있으면 대상  
+  (`{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 9절)
 - 트리거 경로: 위 디렉토리 + (JAVA) `settings.gradle`의 공통 모듈 + compose 볼륨·빌드 스크립트·Dockerfile이 참조하는  
   저장소 경로 (`compose-cicd-pipeline.md` 1-6 확인 명령)
 - `TEST_MODE`: 아래 질문으로 결정 (자동 진행 모드는 질문 없이 `false`)
@@ -211,7 +213,8 @@ ssh {VM_HOST} 'cd ~/workspace/{ROOT} && git status --short && docker compose -f 
 
 #### Step 1. workflow·배포 스크립트 작성
 
-- **TASK**: 가이드 템플릿 그대로 사용 + `BACKEND_STACK` 블록 선택 + `{플레이스홀더}` 치환
+- **TASK**: 가이드 템플릿 그대로 사용 + `BACKEND_STACK` 블록 선택 + `{플레이스홀더}` 치환  
+  MCP 서버 대상이면 `{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 9절의 verify 단계·트리거 경로·`/mcp` 스모크 확인 추가
 - **EXPECTED OUTCOME**: `.github/workflows/compose-cicd.yaml`, `deployment/compose/scripts/deploy.sh`
 
 #### Step 2. 로컬 검증

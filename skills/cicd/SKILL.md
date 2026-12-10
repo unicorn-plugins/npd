@@ -49,6 +49,9 @@ Phase 0 / Step 4(deploy 환경 정보 복원)에서 아래 순서로 `BACKEND_ST
   `{NPD_PLUGIN_DIR}/resources/guides/develop/conditional-branching-protocol.md`
 - 모든 devops-engineer 호출 프롬프트의 `[실행정보]`에 `BACKEND_STACK` 포함
 - AI 서비스 파이프라인은 `BACKEND_STACK`과 무관하게 Python 기준
+- MCP 서버(`mcp-server/`)는 `### deploy > MCP_SERVER` = `포함`일 때만 파이프라인 대상.  
+  AI 서비스 가이드를 `{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 8절 치환표대로 복제해 작성  
+  (AI 서비스 감지에서는 `mcp-server/` 제외)
 
 ## 에이전트 호출 규칙
 
@@ -98,6 +101,8 @@ CI 도구에 따라 참조할 가이드 파일이 결정된다. **클라우드�
 | Jenkins | `deploy-jenkins-cicd-back.md` | `deploy-jenkins-cicd-front.md` | `deploy-jenkins-cicd-ai.md` |
 | GitHub Actions | `deploy-actions-cicd-back.md` | `deploy-actions-cicd-front.md` | `deploy-actions-cicd-ai.md` |
 
+MCP 서버(포함 시): CI 도구에 맞는 AI 서비스 가이드 + `mcp/mcp-server-deploy.md` 8절 치환표
+
 > **Phase 1 가이드**: CI/CD 도구 사전 설치는 `cicd-pre-setup.md` 가이드를 참조한다 (CI 도구·클라우드 무관 공통).
 
 ## CI/CD 분리 핵심 원칙
@@ -128,6 +133,7 @@ CI 도구에 따라 참조할 가이드 파일이 결정된다. **클라우드�
 - 레지스트리유형: {DockerHub|ECR|ACR|GCR}
 - BACKEND_STACK: {JAVA|PYTHON} (Phase 0 / Step 4에서 기록)
 - AI_SERVICE: {값}
+- MCP_SERVICE: {mcp-server|없음} (`### deploy > MCP_SERVER`에서 복원)
 - MANIFEST_REPO_URL: {값} (Phase 0 / Step 6에서 기록)
 - VM_HOST: {값}
 - ENVIRONMENTS: {값} (Phase 0 / Step 7에서 기록)
@@ -175,7 +181,8 @@ Jenkins / GitHub Actions 선택.
 `AGENTS.md > ### deploy`에서 CLOUD/레지스트리/VM_HOST/K8S 변수 바인딩 + `BACKEND_STACK` 결정.
 
 #### Step 5. 프로젝트 유형 감지 및 사전 검증
-백/프/AI 자동 감지(`BACKEND_STACK` 기준) + K8s 매니페스트 존재 검증 + 프로젝트명 자동 감지.
+백/프/AI 자동 감지(`BACKEND_STACK` 기준) + K8s 매니페스트 존재 검증 + 프로젝트명 자동 감지.  
+MCP 서버: `### deploy > MCP_SERVER` = `포함`이고 `deployment/k8s/mcp-server/`가 있으면 `MCP_SERVICE: mcp-server`를 `[실행정보]`에 추가.
 
 #### Step 6. 매니페스트 레포지토리 URL 결정
 `{org}/{SYSTEM_NAME}-manifest.git` 자동 결정.
@@ -297,7 +304,9 @@ ArgoCD Private 레포 인증용 GIT_USERNAME/GIT_TOKEN 수집.
  
 #### Step 2. ArgoCD 구성 (TASK)
 Kustomize base/overlays + ArgoCD Application YAML 생성·등록.
-PYTHON이면 DB 사용 서비스의 마이그레이션 Job을 ArgoCD Sync 훅·sync-wave 주석과 함께 포함 (`deploy-argocd-cicd.md`).
+PYTHON이면 DB 사용 서비스의 마이그레이션 Job을 ArgoCD Sync 훅·sync-wave 주석과 함께 포함 (`deploy-argocd-cicd.md`).  
+MCP 서버 포함 시 `mcp-server/kustomize/`와 Application `mcp-server-{env}` 추가  
+(`{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` 8절).
 **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 #### Step 3. 매니페스트 레포지토리 Push (POST_ACTION)
@@ -330,8 +339,15 @@ Jenkins: JENKINS_CLOUD_NAME, JENKINS_GIT_CREDENTIALS / GitHub Actions: 고정값
 AI 가이드 + ArgoCD manifest 업데이트 스크립트.
 **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
+#### Step 3-1. MCP 서버 CI/CD 파이프라인 작성 (`MCP_SERVICE` 있을 때만)
+- **GUIDE**: CI 도구별 AI 서비스 가이드 + `{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` ← **필수 로드** (8절 치환표)
+- **EXPECTED OUTCOME**: `.github/workflows/mcp-cicd.yaml` 또는  
+  `deployment/cicd/Jenkinsfile-mcp`(+ Job `{SYSTEM_NAME}-mcp`),  
+  `docs/cicd/deploy-{actions|jenkins}-cicd-mcp-result.md`
+**POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
+
 #### Step 4. 소스 레포지토리 Push (POST_ACTION)
-Step 1~3 산출물을 소스 레포에 push (Jenkins가 파이프라인 파일에 접근 가능하도록).
+Step 1~3(3-1 포함) 산출물을 소스 레포에 push (Jenkins가 파이프라인 파일에 접근 가능하도록).
 **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 ---
@@ -370,6 +386,7 @@ Step 1~3 산출물을 소스 레포에 push (Jenkins가 파이프라인 파일�
 - 백엔드: {파이프라인 파일 경로} (빌드+푸시+manifest tag 업데이트)
 - 프론트엔드: {파이프라인 파일 경로} (빌드+푸시+manifest tag 업데이트)
 - AI 서비스: {파이프라인 파일 경로} (빌드+푸시+manifest tag 업데이트)
+- MCP 서버: {파이프라인 파일 경로 | 대상 아님} (빌드+푸시+manifest tag 업데이트)
 
 ### 다음 단계
 1. CI 파이프라인 실행하여 전체 흐름 검증 (빌드 → 푸시 → manifest 업데이트 → ArgoCD 자동 배포)
@@ -401,7 +418,7 @@ Step 1~3 산출물을 소스 레포에 push (Jenkins가 파이프라인 파일�
 - [ ] Phase 2 / Step 1~2: Git 크리덴셜 수집·매니페스트 레포지토리 구조 생성·ArgoCD Application YAML 생성·등록
 - [ ] Phase 2 / Step 3: 매니페스트 레포지토리 Push 완료
 - [ ] Phase 2 / Step 4: CI 도구별 추가 정보 수집·`[실행정보]` 보완
-- [ ] Phase 3 / Step 1~3: CI/CD 파이프라인 파일 생성 (백엔드/프론트엔드/AI 해당 시) — kubectl apply 없이 manifest repo image tag 업데이트 포함
+- [ ] Phase 3 / Step 1~3: CI/CD 파이프라인 파일 생성 (백엔드/프론트엔드/AI/MCP 해당 시) — kubectl apply 없이 manifest repo image tag 업데이트 포함
 - [ ] Phase 3 / Step 4: 소스 레포지토리 Push 완료
 - [ ] PYTHON: 백엔드 파이프라인에 `gradlew` 없음, 이미지 빌드 인자 `PROJECT_FOLDER`, 마이그레이션 Job에 Sync 훅 주석
 - [ ] Phase 4 / Step 1: 완료 보고서 작성

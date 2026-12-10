@@ -162,6 +162,8 @@ ls deployment/k8s/
 - **SYSTEM_NAME**: JAVA는 `settings.gradle` 파일의 `rootProject.name`, PYTHON은 AGENTS.md `ROOT` 값
 - **FRONTEND_SERVICE**: `package.json` 파일에서 `name` 필드를 파싱하여 자동 감지
 - **AI_SERVICE**: AI 서비스 `pyproject.toml`의 `[project] name` → `[tool.poetry] name` → AI 서비스 디렉토리명 순
+- **MCP_SERVICE**: `AGENTS.md > ### deploy > MCP_SERVER` = `포함`이고 `deployment/k8s/mcp-server/`가 있으면 `mcp-server`  
+  (`mcp-server/`는 `pyproject.toml`이 없어 AI 서비스로 감지되지 않음. 파이프라인은 `mcp/mcp-server-deploy.md` 8절)
 - 감지 실패 시 ASK_USER로 수동 입력
 
 ```bash

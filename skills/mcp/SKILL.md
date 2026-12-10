@@ -19,6 +19,7 @@ Claude Code·Codex 등 MCP 클라이언트가 표준 규칙(`tools/list` → `to
 - 백엔드와 별도인 어댑터 서비스(`mcp-server/`)가 백엔드 REST API를 호출 → JAVA·PYTHON 백엔드 모두 동일 적용
 - 백엔드·프론트엔드·AI 서비스 코드는 수정하지 않음
 - 고급 기능(MRTR·변경 알림·진행률·캐시 힌트)은 설계서에서 필요한 것만 선택. Tasks 확장·폐지 예고 기능 미사용
+- 배포는 이 스킬 범위 밖임. 배포 스킬 4종이 `mcp-server-deploy.md`로 함께 배포함 (HTTP 전송 + JWT·OAuth 인증일 때)
 
 ## 활성화 조건
 
@@ -152,6 +153,7 @@ Phase 4: 클라이언트 등록·결과서·완료 보고
 <!--/ASK_USER-->
 
 - 자동 진행 모드에서도 질문함 (보안 결정)
+- 원격 배포(배포 스킬 4종) 대상이 되려면 HTTP 전송과 JWT 전달·OAuth 인증이 필요함을 함께 안내
 - "stdio만" 선택 시 두 번째 답과 무관하게 인증은 A(service-token)
 - "OAuth 2.1" 선택 시 인가 서버 발급자 URL·JWKS URL 보유 여부 확인, 없으면 JWT 전달로 변경 제안
 - **POST-ACTION**: [MCP정보] 조립, `{PROJECT_DIR}/AGENTS.md`에 `### mcp` 생성·마지막 완료 Phase/Step 업데이트
@@ -278,6 +280,11 @@ Phase 4: 클라이언트 등록·결과서·완료 보고
 - 실행: cd mcp-server && python run_mcp.py (MCP_TRANSPORT=streamable-http로 HTTP)
 - Claude Code: {등록 범위}, 확인: claude mcp list
 - 미검증 항목: {목록 또는 없음}
+
+### 배포
+- 전송에 HTTP가 있고 인증이 JWT 전달·OAuth면 /npd:deploy, /npd:deploy-compose, /npd:cicd, /npd:cicd-compose가
+  MCP 서버를 함께 배포함 (resources/guides/mcp/mcp-server-deploy.md)
+- stdio만 또는 인증 없음이면 배포 대상에서 제외됨
 ```
 
 **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`의 `### mcp`를 `Done`으로 표기. 커밋은 사용자 확인 후 수행

@@ -11,7 +11,7 @@ user-invocable: true
 
 ## 목표
 
-DevOps 엔지니어가 VM 1대에서 docker compose 하나로 백킹서비스·백엔드·프론트엔드·AI 서비스와  
+DevOps 엔지니어가 VM 1대에서 docker compose 하나로 백킹서비스·백엔드·프론트엔드·AI 서비스(·MCP 서버)와  
 웹서버(nginx 게이트웨이)를 빌드·기동하고, 브라우저로 접속 가능한 상태까지 완료함.
 
 - 이미지 레지스트리·K8s 클러스터·Ingress 불필요 (실습·데모용)
@@ -100,7 +100,7 @@ Phase 2 / Step 1 완료 후 아래 블록을 조립해 Phase 2 / Step 2 이후 �
 - VM.HOST: {값}, VM.IP: {값}, VM.USERID: {값}, VM.KEY파일: {값}
 - ACCESS_MODE: {HTTP|HTTPS}, WEB_PORT: {값}, SSL_DOMAIN: {값}, SSL_EMAIL: {값}
 - PUBLIC_URL: {값}
-- 서비스 목록: 백엔드 {목록}, 프론트엔드 {이름}, AI {이름}, 백킹서비스 {목록}
+- 서비스 목록: 백엔드 {목록}, 프론트엔드 {이름}, AI {이름}, MCP {mcp-server | 제외(사유)}, 백킹서비스 {목록}
 ```
 
 ## 워크플로우
@@ -177,9 +177,10 @@ Phase 5: 완료 보고
 | 백엔드 | `{NPD_PLUGIN_DIR}/resources/guides/deploy/build-image-back.md` | 스택 판단 ~ Dockerfile 작성 |
 | 프론트엔드 | `{NPD_PLUGIN_DIR}/resources/guides/deploy/build-image-front.md` | 기술스택 확인 ~ Dockerfile 작성 |
 | AI | `{NPD_PLUGIN_DIR}/resources/guides/deploy/build-image-ai.md` | 서비스명·Python 버전 결정 ~ Dockerfile 작성 |
+| MCP (포함 시) | `{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` | 1~3절 (`Dockerfile-mcp` 작성) |
 
 - **생략**: 각 가이드의 이미지 빌드(`docker build`)·레지스트리 인증·푸시 절 (빌드는 Phase 3 / Step 2의 `docker compose build`)
-- **EXPECTED OUTCOME**: Dockerfile 3종, 루트 `.dockerignore`, 프론트엔드 `nginx.conf`
+- **EXPECTED OUTCOME**: Dockerfile 3종(MCP 포함 시 4종), 루트 `.dockerignore`, 프론트엔드 `nginx.conf`
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 #### Step 3. 통합 compose·웹서버 설정 작성 → Agent: devops-engineer
@@ -187,6 +188,8 @@ Phase 5: 완료 보고
 - **GUIDE**:
   - `{NPD_PLUGIN_DIR}/resources/guides/deploy-compose/compose-stack-setup.md` ← **필수 로드** (Step B)
   - `{NPD_PLUGIN_DIR}/resources/guides/deploy-compose/compose-webserver.md` ← **필수 로드** (Step 1~4)
+  - MCP 포함 시 `{NPD_PLUGIN_DIR}/resources/guides/mcp/mcp-server-deploy.md` ← **필수 로드**  
+    (7절: 서비스 블록·`env/mcp-server.env`·`location = /mcp`)
 - **TASK**: 통합 compose·서비스별 환경파일·보간용 `.env`·nginx 설정·`runtime-env.js` 작성, `.gitignore` 갱신
 - **EXPECTED OUTCOME**: `deployment/compose/` 하위 산출물 (compose 파일, `nginx/default.conf`, `runtime/runtime-env.js`,  
   `env.example/`), git 미추적 `env/`·`.env`
@@ -229,7 +232,8 @@ Phase 5: 완료 보고
 #### Step 1. 접속 검증
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/deploy-compose/compose-stack-setup.md` ← **필수 로드** (Step D)
-- **TASK**: 로컬 PC에서 `{PUBLIC_URL}` 프론트엔드·`runtime-env.js`·대표 API 응답 확인, 결과서 작성
+- **TASK**: 로컬 PC에서 `{PUBLIC_URL}` 프론트엔드·`runtime-env.js`·대표 API 응답 확인, 결과서 작성  
+  (MCP 포함 시 `mcp-server-deploy.md` 7절 검증: `POST {PUBLIC_URL}/mcp` 401, 스모크 클라이언트 PASS)
 - **EXPECTED OUTCOME**: `docs/deploy-compose/compose-result.md` 작성
 
 #### Step 2. 결과 커밋 (POST_ACTION)
@@ -251,6 +255,7 @@ Phase 5: 완료 보고
 
 ### 접속 정보
 - 서비스 주소: {PUBLIC_URL}
+- MCP 서버: {PUBLIC_URL}/mcp (포함 시)
 
 ### 서비스 상태
 - {서비스명}: {healthy|Up} ... (docker compose ps 요약)
@@ -287,7 +292,7 @@ Phase 5: 완료 보고
 
 - [ ] Phase 0 완료 (진행 모드·`BACKEND_STACK` 기록)
 - [ ] Phase 1 완료 (VM 접속 정보 수집, VM Docker 설치)
-- [ ] Phase 2 / Step 1~3 완료 (`[배포정보]` 조립, Dockerfile 3종, `deployment/compose/` 산출물)
+- [ ] Phase 2 / Step 1~3 완료 (`[배포정보]` 조립, Dockerfile 3종(MCP 포함 시 4종), `deployment/compose/` 산출물)
 - [ ] Phase 3 / Step 1~2 완료 (VM 동기화·환경파일 전송, compose 빌드·기동), HTTPS 선택 시 Step 3 완료
 - [ ] Phase 4 완료 (외부 접속 검증, 결과서 커밋)
 - [ ] Phase 5 완료 보고, `### deploy-compose` `Done` 표기
@@ -300,3 +305,4 @@ Phase 5: 완료 보고
 3. Phase 4 → `curl -I {PUBLIC_URL}/` 200, 대표 API 200·401·403(5xx 아님), `runtime-env.js` HOST가 `{PUBLIC_URL}/{prefix}`,  
    `{PUBLIC_URL}/{prefix}/actuator/health` 404
 4. HTTPS 선택 시 → `http://{SSL_DOMAIN}` 301 리다이렉트, `https://{SSL_DOMAIN}` 200
+5. MCP 포함 시 → `mcp-server` `healthy`, 토큰 없는 `POST {PUBLIC_URL}/mcp` 401

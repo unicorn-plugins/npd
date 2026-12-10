@@ -9,7 +9,7 @@
 - `{PROJECT_DIR}/AGENTS.md > ### deploy > VM_HOST` (Phase 1 / Step 5에서 기록)
 - `~/.ssh/config` (HostName, User, IdentityFile 매핑)
 - 로컬 kubeconfig (kubectx로 컨텍스트 조회)
-- `docs/deploy/run-container-{back,front,ai}-result.md` (서비스 목록 감지, Step 4 입력)
+- `docs/deploy/run-container-{back,front,ai,mcp}-result.md` (서비스 목록 감지, Step 4 입력. `mcp`는 MCP 서버 배포 대상일 때만)
 - `{ROOT}` (AGENTS.md 시스템명, NAMESPACE 기본값)
 
 ## 모드 분기
@@ -148,7 +148,8 @@ kubectx {선택된 컨텍스트}
 
 > **조건**: 시작 Phase ≤ 5일 때만 수행
 
-`docs/deploy/run-container-{back,front,ai}-result.md`에서 서비스 목록을 감지한 후, 리소스 설정을 수집한다.
+`docs/deploy/run-container-{back,front,ai,mcp}-result.md`에서 서비스 목록을 감지한 후, 리소스 설정을 수집한다.  
+MCP 서버(`mcp-server`)가 있으면 목록에 포함하고, 예외 설정이 없으면 메모리 256/512MB를 제안한다.
 
 ### Step 4-1. 일괄 기본값 설정
 
