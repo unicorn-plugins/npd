@@ -187,9 +187,18 @@ langsmith = "^0.2"             # LangSmith 모니터링 사용 시
 **RAG 의존성 (설계서 6절 해당 시)**:
 
 ```toml
-chromadb = "^0.6"              # 벡터 DB (설계서 지정 DB로 교체)
-tiktoken = "^0.9"              # 토큰 카운터
+chromadb = "^1.5"              # 벡터 DB (설계서 지정 DB로 교체, 0.x와 API 다름)
+bm25s = "^0.3"                 # BM25 색인 (권한 마스크 weight_mask 지원)
+kiwipiepy = "^0.25"            # 한국어 형태소 분석 (BM25 토큰화)
+langchain-text-splitters = "*" # 청킹 (langchain-core와 같은 계열 버전으로 맞춤)
+tiktoken = "*"                 # 청크 크기 토큰 계산
+pymupdf = "^2.2"               # PDF 로더 (AGPL: 배포 전 라이선스 확인, 대안 pdfplumber·docling)
+pyyaml = "^6.0"                # rag-source/sources.yaml 읽기
+# sentence-transformers = "*"  # 리랭크 로컬 실행 시 (설계서에 리랭크가 있을 때만, 모델 약 2GB)
 ```
+
+- 구현 구조·코드·설정 기준: `{NPD_PLUGIN_DIR}/resources/references/rag-indexing-retrieval.md`(RAG 참조)
+- 버전은 작성 시점 기준. 추가 전 context7로 최신 API·버전 확인
 
 **MCP 의존성 (설계서 8절 해당 시)**: MCP Python SDK v2 사용. 설치 패키지·버전은 구현 시 공식 문서로 확인하여 기재  
 (v1 전용 설치 방식은 사용하지 않음. 상세는 `ai-service-dev.md` 5.5단계)
@@ -247,8 +256,13 @@ OPENAI_API_KEY=your-openai-api-key-here
 # LANGCHAIN_API_KEY=your-langsmith-key-here
 # LANGCHAIN_PROJECT={service-name}
 
-# RAG / 벡터 DB (해당 시)
-# VECTOR_DB_URL=http://localhost:6333
+# RAG (해당 시, RAG 참조 6장)
+# RAG_SOURCE_DIR=./rag-source
+# RAG_INDEX_DIR=./rag-index
+# EMBEDDING_MODEL=text-embedding-3-small
+# RAG_TOP_K=5
+# RAG_SEARCH_MODE=hybrid
+# RAG_PSEUDONYM_KEY=your-random-secret-here
 ```
 
 **`app/infrastructure/settings.py`** (설정 로딩은 infrastructure 계층에 둠, Python 가이드 §5.5):
@@ -477,7 +491,8 @@ curl http://localhost:{port}/health
 **계층 규칙 점검** (Python 가이드 §7.1, `{service-name}/`에서 실행, 두 명령 모두 결과가 없어야 통과):
 
 ```bash
-grep -rnE "^(from|import) (psycopg|langchain|langgraph|httpx|requests|chromadb|openai|groq)" app/application app/domain
+grep -rnE "^(from|import) (psycopg|langchain|langgraph|httpx|requests|chromadb|bm25s|kiwipiepy|pymupdf|openai|groq)" \
+  app/application app/domain
 grep -rn "infrastructure" app/presentation app/application app/domain
 ```
 
@@ -515,8 +530,9 @@ grep -rn "infrastructure" app/presentation app/application app/domain
       presentation·application·domain의 infrastructure import 없음)
 
 ## RAG 관련 (설계서 6절 해당 시)
-- [ ] app/infrastructure/rag_*.py 모듈 생성 (인덱서·리트리버·임베딩 골격)
-- [ ] 벡터 DB 의존성 추가
+- [ ] app/infrastructure/rag_*.py 모듈 생성 (인덱서·리트리버·임베딩 골격, RAG 참조 6장 구조)
+- [ ] RAG 의존성 추가 (벡터 DB·BM25·형태소 분석·청킹·로더)
+- [ ] `rag-index/`와 실제 문서 `rag-source/`를 `.gitignore`에 추가
 
 ## Function Calling 관련 (설계서 7절 해당 시)
 - [ ] app/infrastructure/tools.py 모듈 생성

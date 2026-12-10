@@ -141,40 +141,55 @@ AI 서비스의 내부 아키텍처를 설계합니다.
 
 **2.2.4 RAG (Retrieval-Augmented Generation) 설계** (해당 시)
 
-외부 지식이 필요한 AI 기능에 대해 RAG 파이프라인을 설계합니다.
+외부 지식이 필요한 AI 기능에 대해 RAG 파이프라인을 설계합니다.  
+설계 항목·권장 출발값·기본선/확장 구분은 `{NPD_PLUGIN_DIR}/resources/references/rag-indexing-retrieval.md`  
+(이하 RAG 참조) 1~3장을 따르며, develop은 여기서 정한 값으로 인덱서·검색기를 구현합니다.
+
+- **원본 문서 확보 방법을 먼저 정함**: 문서 유형·수량·공개 등급을 정리하고 RAG 참조 1.2 추천 규칙으로  
+  실제 문서 제공 / 공개 문서 수집 / 가상 문서 합성 / 기존 시스템 추출 중 추천 방법과 사유를 기록  
+  (develop Phase 0에서 이 추천값으로 사용자에게 선택받음)
+- 원천이 DB 행(정형 데이터)뿐이면 RAG 대신 DB 조회 API·NL2SQL을 우선 검토
+- **기본선으로 시작**: 확장 기법(리랭크, 질문유형 판정, 검색결과 판정, 질문 변환, 머리말 삽입,  
+  Contextual Retrieval)은 도입 신호(RAG 참조 2장)가 예상될 때만 넣고 근거를 적음
 
 ```
 [RAG 설계 항목]
+- 원본 문서:
+  - 문서 유형·수량·공개 등급: {약관 10건(public), 상담 매뉴얼 5건(internal) 등}
+  - 확보 방법(추천): {실제 문서 제공 | 공개 문서 수집 | 가상 문서 합성 | 기존 시스템 추출} — {추천 사유}
+  - 개인정보 포함 여부·라이선스: {가명처리 대상 유형 / 공개 문서 라이선스}
 - 인덱싱 파이프라인:
-  - 데이터 소스: {문서, DB, API 등}
-  - 문서 로더: {PyMuPDF, Docling, 웹 크롤러 등}
-  - 청킹 전략: {고정 크기 / 시맨틱 / 재귀적 분할}
-  - 임베딩 모델: {OpenAI text-embedding-3-small / Cohere 등}
-  - 벡터 DB: {Chroma / Pinecone / pgvector / Azure AI Search 등}
+  - 문서 로더: {PyMuPDF(AGPL 확인) / pdfplumber / Docling}, OCR: {없음 | 필요 사유}
+  - 정제·가명처리: {제거 대상(머리말·꼬리말·쪽 번호) / 개인정보 유형별 처리(유형 토큰·가명 ID·일반화)}
+  - 청킹: 1순위 구분자(대상 단위) {제N조 / 상품 / 상담 건}, 2순위 이하 {항·문단 → 문장},
+    크기·중첩 {512·128 토큰}, 메타데이터 {source·doc_type·version·access_level·page·section}
+  - 임베딩 모델·차원: {OpenAI text-embedding-3-small(1536) / BGE-M3 / KURE-v2 등}
+  - 벡터DB: {Chroma(기본) / pgvector / 관리형 DB}, 컬렉션 구성 {1개 + 메타데이터 구분}
+  - BM25: 형태소 분석 {Kiwi}, 사용자 사전·별칭 사전 대상 {상품명·기관명 등}
+  - 게시: {자동 게시 | 승인 후 게시}, 이전 세대 보관 {3}개, 인덱싱 주기 {배치 / 문서 변경 시}
 - 검색 파이프라인:
-  - 검색 방식: {시맨틱 검색 / 하이브리드(Dense+BM25) / 리랭킹}
-  - Top-K: {검색 결과 수}
-  - 쿼리 최적화: {Multi-Query / HyDE / 쿼리 재작성}
+  - 권한: 역할별 열람 가능 공개 등급 {guest·member: public / staff: public·internal}, 소유자 필드 {owner_id}
+  - 검색 방식: {vector | hybrid(가중합 Vector 0.6 + BM25 0.4) | hybrid + 리랭크}, Top-K {5}
+  - 리랭크(확장): {bge-reranker-v2-m3 / Cohere rerank API}
+  - 질문유형 판정·검색결과 판정·질문 변환(확장): {사용 여부}, 기준값 출발값 {lower 0.3 / upper 0.7}
+  - 답변: 문장마다 청크ID·인용문, 인용 검증 실패 시 재작성 {2}회 후 「확인 필요」
 - GraphRAG 검토:
   - 적용 여부: {엔티티 간 관계 추론이 필요한 경우 검토}
   - 지식 그래프 구축: {엔티티 추출 → 관계 추출 → 그래프 저장소(Neo4j 등)}
   - 검색 방식: {로컬 검색(엔티티 중심) / 글로벌 검색(커뮤니티 요약) / 하이브리드}
   - 벡터 RAG vs GraphRAG 판단 기준: 단순 유사도 검색이면 벡터 RAG, 다단계 관계 추론이 필요하면 GraphRAG
-- 평가 지표: {RAGAS — Faithfulness, Answer Relevancy, Context Precision}
-- 인덱싱 주기: {실시간 / 배치 / 이벤트 기반}
+- 평가: 평가셋 {20~25문항(단순·복합·잡담·범위 밖)}, 합격선 {recall@5 0.8 / 범위 밖 처리 1.0 / 인용 통과율 0.9},
+  RAGAS {Faithfulness, Answer Relevancy, Context Precision·Recall}
 
-[RAG 품질 튜닝 전략]
-| 튜닝 영역 | 기법 | 적용 시점 |
-|----------|------|---------|
-| 청킹 | 고정 크기 (RecursiveCharacterTextSplitter) | 기본, 범용 |
-| 청킹 | 시맨틱 청킹 (SemanticChunker) | 문서 구조가 불규칙할 때 |
-| 임베딩 | 다국어 모델 (multilingual-e5) | 한국어 문서 처리 시 |
-| 검색 | Dense 검색 (벡터 유사도) | 기본 |
-| 검색 | 하이브리드 (Dense + BM25) | 키워드 정확도 필요 시 |
-| 검색 | 리랭킹 (Cross-encoder) | 검색 정밀도 향상 필요 시 |
-| 쿼리 | Multi-Query | 질문이 모호할 때 |
-| 쿼리 | HyDE (가설 문서 임베딩) | 질문-문서 간 의미 갭이 클 때 |
-| 평가 | RAGAS (Faithfulness, Answer Relevancy, Context Precision) | RAG 품질 정량 평가 |
+[RAG 품질 튜닝 전략] — 평가셋에서 신호가 보일 때 하나씩 추가
+| 도입 신호 | 기법 |
+|----------|------|
+| 정답 근거가 후보에는 있으나 상위 Top-K 밖 | 리랭크 (Cross-Encoder) |
+| 코드·상품명 질문이 자주 빗나감 | 사용자 사전 보강, 별칭 사전 |
+| 인사·잡담에도 검색, 복합 질문에서 한쪽만 답함 | 질문유형 판정 |
+| 근거가 질문과 어긋나는데도 답변 생성 | 규칙 채점 + 질문 변환 (Multi-Query / HyDE / Step-Back) |
+| 청크만으로는 대상(상품·조항)을 알 수 없음 | 머리말 삽입, Contextual Retrieval |
+| 한국어 문서 검색 품질 부족 | 다국어·한국어 임베딩 모델 (multilingual-e5, BGE-M3, KURE-v2) |
 ```
 
 **2.2.5 Function Calling 설계** (해당 시)
@@ -592,9 +607,9 @@ AI 서비스 설계가 기존 산출물과 일치하는지 검증합니다.
 ### 5.N AI 서비스 구조
 
 ## 6. RAG 설계 (해당 시)
-### 6.1 인덱싱 파이프라인
-### 6.2 검색 파이프라인
-### 6.3 평가 및 튜닝
+### 6.1 원본 문서와 인덱싱 파이프라인 (문서 유형·확보 방법 추천·정제·청킹·임베딩·벡터DB·BM25·게시)
+### 6.2 검색 파이프라인 (권한·검색 방식·융합·리랭크·판정·인용 답변)
+### 6.3 평가 및 튜닝 (평가셋·합격선·도입 신호별 확장 기법)
 
 ## 7. Function Calling 설계 (해당 시)
 ### 7.1 도구 정의 및 호출 패턴
@@ -651,6 +666,7 @@ AI 서비스 설계가 기존 산출물과 일치하는지 검증합니다.
 - [ ] 모니터링 지표와 Alert 기준이 정의됨
 - [ ] HighLevel 아키텍처 정의서와 일치성 검증 완료
 - [ ] RAG/FC/MCP/MAS 해당 시 설계 포함
+- [ ] RAG 해당 시 원본 문서 확보 방법(추천·사유)·권한 규칙·평가셋 합격선 명시 (RAG 참조 3장 항목)
 - [ ] MCP 설계가 2026-07-28 명세 기준임 (무상태 요청, server/discover 구현, 폐지 예고 기능 미사용, SDK v2)
 - [ ] 멀티턴 대화 설계 포함 (해당 시)
 - [ ] 멀티모달 AI 설계 포함 (VLM/PDF/STT/TTS — 해당 시)

@@ -131,6 +131,7 @@ AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
   - MOCK: {SINGLE} (Phase 1 / Step 3 완료 후)
   - TEST_MODE: {AUTO|MANUAL} (Phase 0 / Step 5)
 - 외부 연동: {EXT-ID}({제공자}): {설정|미설정}, ... (Phase 0 / Step 4, 값은 기록 금지, 없으면 `없음`)
+- RAG 원본 문서: {방법}: {확보|미확보} ({위치}) (Phase 0 / Step 4-1, RAG 미사용 시 `해당 없음`)
 - 기술스택:
   - (JAVA) Java: {버전}, Spring Boot: {버전}, 빌드 도구: {Gradle/Maven}
   - (PYTHON) 백엔드 Python: {버전}, 웹 프레임워크: FastAPI, ORM: {SQLAlchemy}, 패키지 도구: {poetry/pip}
@@ -171,7 +172,7 @@ Phase 5: 개발 완료
   - 둘 다 없으면 `conditional-branching-protocol.md`의 "백엔드 스택 판별" 절차로 결정(판별 불가 시 질문)
   - 결정값을 `### develop > 지원 변수 > BACKEND_STACK`에 기록
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/phase0-presetup.md` ← **필수 로드**
-- **TASK**: 위 GUIDE의 6개 Step 절차에 따라 사용자 입력을 사전 수집
+- **TASK**: 위 GUIDE의 6개 Step(RAG 사용 시 Step 4-1 추가) 절차에 따라 사용자 입력을 사전 수집
 - **EXPECTED OUTCOME**:
   - `AGENTS.md > ### develop` 섹션에 진행 모드·개발 범위·지원 변수(BACKEND_STACK, TEST_MODE) 기록
   - `{PROJECT_DIR}/.env`에 크리덴셜 (또는 `.env.example`에 키 등록)
@@ -188,6 +189,10 @@ HighLevel 아키텍처 14.1 개발 단계에서 구현 범위를 사용자에게
 #### Step 4. 외부 연동 크리덴셜 확인 (조건부)
 `docs/design/external-integrations.md`(없으면 AI 서비스 설계서·HighLevel·시퀀스에서 식별)의 외부 연동 중  
 개발 범위에 속하고 `.env`에 없는 크리덴셜을 한 번에 요청 (LLM·외부 API·SaaS, OAuth2·Gemini 제외).
+
+#### Step 4-1. RAG 원본 문서 확보 (조건부)
+AI 서비스 설계서에 RAG 설계(6장)가 있고 개발 범위에 포함되면, 원본 문서 확보 방법(실제 문서 제공·공개 문서 수집·  
+가상 문서 합성·기존 시스템 추출)을 추천해 선택받고 `AGENTS.md > ### develop > RAG 원본 문서`에 기록.
 
 #### Step 5. 테스트 모드 선택
 브라우저 테스트 모드(자동/수동) 선택 → AGENTS.md `지원 변수 > TEST_MODE`에 저장.
@@ -353,10 +358,15 @@ Step 1은 두 단계로 구성된다:
 > Phase 3 진입 전에 `{PROJECT_DIR}/.env` 파일에서 다시 확인한다.
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/ai-service-dev.md`
+- **REFERENCE** (RAG 사용 시 필수 로드): `{NPD_PLUGIN_DIR}/resources/references/rag-indexing-retrieval.md`
 - **TASK**: AI 서비스 설계서 기반 엔드포인트 구현, 프롬프트 작성, LLM 연동
+  - RAG 사용 시: 위 REFERENCE의 구조·코드로 인덱서(원천 확인 → 로드·정제 → 청킹 → 임베딩 → Chroma·BM25 적재 → 게시)와  
+    검색기(권한 필터 → Vector·BM25 융합 → 인용 답변 → 인용 검증)를 구현. 설계서에 없는 확장 기법은 넣지 않음
+  - 원본 문서가 `기존 시스템 추출`이면 추출 스크립트도 작성 (`AGENTS.md > ### develop > RAG 원본 문서`)
 - **EXPECTED OUTCOME** (`{service-name}/` 하위):
   - `app/application/`(DTO·포트·서비스), `app/infrastructure/`(LLM·캐시·RAG·MCP 클라이언트 등 어댑터)
   - `app/presentation/`(API·MCP 서버), `app/bootstrap.py`, `tests/`
+  - (RAG) `app/domain/rag_rules.py`, `app/infrastructure/rag_*.py`, `app/rag_index_cli.py`
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 > **Phase 2 / Step 1 ~ Step 3은 병렬 실행**: 백엔드는 실제 API 구현, 프론트엔드는 Prism Mock으로 독립 개발, AI는 별도 서비스로 독립 개발
@@ -371,6 +381,8 @@ Step 1은 두 단계로 구성된다:
   - 서비스 간 공유 ID 고정, 목록 3페이지 이상·빈 상태·경계값 포함, 역할별 테스트 계정 생성
   - 멱등 시드(`-- db:`·`-- check-table:` 헤더) + 적재·초기화 스크립트 작성 후 2회 연속 적재로 검증  
     (같은 시드를 배포 때 비어 있는 DB에만 자동 적재: VM `load.py --if-empty`, K8s 적재 Job)
+  - RAG 사용 시: Phase 0 / Step 4-1에서 정한 방법으로 원본 문서 준비(가상 합성·승인된 공개 문서 수집),  
+    `sources.yaml`·평가셋(`test-data/rag/eval-set.jsonl`) 작성 후 인덱서 실행 (RAG 참조 1장·8장)
 - **EXPECTED OUTCOME**: `docs/develop/test-data.md`(계정·공유 ID·데이터 구성), `test-data/seed/*.sql`,  
   `test-data/load.py`, `test-data/rag/`(RAG 사용 시)
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트

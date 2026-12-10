@@ -1,13 +1,13 @@
 # Phase 0 사전 설정·진행 모드 가이드
 
 > 본 가이드는 `skills/develop/SKILL.md > Phase 0`에서 호출됨.
-> 6개 Step의 사용자 입력 수집·환경변수 검증·진행 모드 결정 절차를 정의.
+> 6개 Step(RAG 사용 시 Step 4-1 추가)의 사용자 입력 수집·환경변수 검증·진행 모드 결정 절차를 정의.
 
 ## 입력
 
 - `docs/design/high-level-architecture.md` (Step 1, Step 2, Step 4 판별 소스)
 - `docs/design/external-integrations.md` (Step 4 외부 연동 목록, 없으면 Step 4의 대체 식별 사용)
-- `docs/design/ai-service-design.md` (Step 4 대체 식별 소스)
+- `docs/design/ai-service-design.md` (Step 4 대체 식별 소스, Step 4-1 RAG 설계 6장)
 - 프로젝트 루트 `.env`, `.env.example` (Step 2~4 크리덴셜 적재 위치)
 
 ## 공통 원칙
@@ -122,6 +122,44 @@ OAuth2 Provider는 Step 2, 이미지 생성용 `GEMINI_API_KEY`는 Step 3에서 
 
 ---
 
+## Step 4-1. RAG 원본 문서 확보 (조건부)
+
+RAG 품질의 상한은 원본 문서가 결정하므로, 개발 시작 전에 문서 확보 방법을 정하고 사용자에게 추천.  
+확보 방법별 기준·추천 규칙은 `{NPD_PLUGIN_DIR}/resources/references/rag-indexing-retrieval.md`(RAG 참조) 1장을 따름.
+
+1. **판별**: `docs/design/ai-service-design.md`에 `## 6. RAG 설계`가 있고, Step 1 개발 범위에 RAG를 쓰는 기능이  
+   포함되면 진행. 아니면 이 Step 건너뜀
+2. **확보 여부 확인**: `{PROJECT_DIR}/rag-source/sources.yaml`이 있고 목록의 파일이 모두 있으면  
+   `확보`로 기록하고 건너뜀
+3. **추천값 결정**:
+   - 설계서 6.1에 원본 문서 확보 방법이 있으면 그 값을 추천
+   - 없으면 RAG 참조 1.2 추천 규칙 적용 (실제 문서 반출 가능 → 실제 문서 제공, 공개본 존재 → 공개 문서 수집,  
+     둘 다 불가·MVP·데모 → 가상 문서 합성, 원천이 DB·API의 서술형 본문 → 기존 시스템 추출)
+   - 원천이 DB 행(정형 데이터)뿐이면 RAG 대신 DB 조회 API를 우선 검토하도록 추천 사유에 함께 표시
+4. 사용자에게 확보 방법 선택 요청 (추천 항목 맨 앞, 라벨 끝에 `(권장)`):
+
+<!--ASK_USER-->
+{"title":"RAG 원본 문서 확보","questions":[
+  {"question":"AI 서비스 설계서의 RAG 기능({RAG 기능명})이 검색할 원본 문서가 필요합니다.\n\n- 필요한 문서 유형: {설계서 6.1 문서 유형·수량}\n- 추천: {추천 방법} — {추천 사유}\n\n| 방법 | 적합한 경우 | 확인 사항 |\n|------|-----------|----------|\n| 실제 문서 제공 | 약관·매뉴얼·FAQ·사내 규정 보유 | 개인정보, 외부 반출 허용 범위 |\n| 공개 문서 수집 | 같은 성격의 공개본 존재 | 라이선스, 출처 URL |\n| 가상 문서 합성 | 실제 문서 없음·반출 불가, MVP·데모 | 실존 기업·인물명 미사용 |\n| 기존 시스템 추출 | 공지·게시글 등이 DB·API에 존재 | 추출 권한, 가명처리 |\n\n확보 방법을 선택해 주세요. (문서 유형별로 다르면 '기타'에 적어 주세요)","type":"radio","options":["{추천 방법} (권장)","{나머지 방법 1}","{나머지 방법 2}","{나머지 방법 3}"]}
+]}
+<!--/ASK_USER-->
+
+5. **선택별 처리**
+   - **실제 문서 제공**: `{PROJECT_DIR}/rag-source/`에 파일을 넣도록 안내 (대화창에 원문 붙여넣기 대신 파일로).  
+     `rag-source/`를 `.gitignore`에 추가. 파일이 아직 없으면 `미확보`로 기록하고, 개발·테스트는 가상 문서로 진행
+   - **공개 문서 수집**: 사용자가 준 URL, 또는 AI가 찾은 후보의 출처·라이선스를 표로 제시하고 승인받은 문서만  
+     Phase 2 / Step 4에서 내려받음 (라이선스가 재사용을 막으면 제외)
+   - **가상 문서 합성**: Phase 2 / Step 4에서 RAG 참조 1.2 합성 기준(실제 문서 구조 모방, "가상" 표기)으로  
+     `test-data/rag/`에 작성
+   - **기존 시스템 추출**: 추출 대상 테이블·API와 가명처리 대상을 기록하고, Phase 2 / Step 3에서 추출 스크립트 작성
+6. **상태 기록**: `AGENTS.md > ### develop > RAG 원본 문서`에 `{방법}: {확보|미확보} ({위치})` 기록  
+   (실제 문서의 내용·개인정보는 기록 금지)
+
+> 어떤 방법이든 평가셋(RAG 참조 8장, 20~25문항)의 정답 근거를 모두 담는 양을 목표로 하고,  
+> 문서마다 확보 방법·라이선스·공개 등급을 `rag-source/sources.yaml`(가상 문서는 `test-data/rag/sources.yaml`)에 기록.
+
+---
+
 ## Step 5. 테스트 모드 선택
 
 <!--ASK_USER-->
@@ -167,5 +205,6 @@ OAuth2 Provider는 Step 2, 이미지 생성용 `GEMINI_API_KEY`는 Step 3에서 
   - `개발 범위: {선택된 Phase 목록}`
   - `지원 변수 > TEST_MODE: {AUTO|MANUAL}`
 - `AGENTS.md > ### develop > 외부 연동`: `{EXT-ID}({제공자}): 설정|미설정` (Step 4)
+- `AGENTS.md > ### develop > RAG 원본 문서`: `{방법}: {확보|미확보} ({위치})` (Step 4-1, RAG 사용 시)
 - `{PROJECT_DIR}/.env`: 사용자가 제공한 크리덴셜 (OAuth2/Gemini/외부 연동)
 - `{PROJECT_DIR}/.env.example`: 누락된 크리덴셜의 키 등록 (빈 값)

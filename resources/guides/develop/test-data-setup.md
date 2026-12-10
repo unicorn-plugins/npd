@@ -18,6 +18,7 @@
 | 프로토타입 | `{PROTOTYPE_DIR}/` 하위 샘플 데이터 (예: `common.js`) | 화면에 보이는 값·건수 |
 | 백킹서비스 결과서 | `docs/develop/backing-service-result.md`, `docker-compose.yml`, `.env` | DB 컨테이너·DB명·접속 계정 |
 | AI 서비스 범위 | `docs/develop/dev-plan.md` 4장·10-4 (RAG 사용 시) | 인덱싱 대상 문서 종류 |
+| RAG 원본 문서 확보 방법 | `AGENTS.md > ### develop > RAG 원본 문서` (RAG 사용 시) | 문서 준비 방식 |
 
 ## 출력
 
@@ -27,7 +28,7 @@
 | 서비스별 시드 | `test-data/seed/{NN}-{service-name}.sql` (MongoDB는 `.js`) |
 | 적재·초기화 스크립트 | `test-data/load.py` (로컬·VM) |
 | K8s 적재 Job (K8s 배포 시) | `deployment/k8s/test-data/job-seed.yaml` (8 참조) |
-| RAG 샘플 문서 (해당 시) | `test-data/rag/` |
+| RAG 문서·평가셋 (해당 시) | `test-data/rag/`(가상 문서·`sources.yaml`), `test-data/rag/eval-set.jsonl` (RAG 참조 1장·8장) |
 
 ## 방법론
 
@@ -149,8 +150,8 @@ if __name__ == "__main__":
 - MySQL/MariaDB는 `PSQL`을 `mysql -u root -p"$MYSQL_ROOT_PASSWORD" "$1"`(MariaDB: `mariadb`, `$MARIADB_ROOT_PASSWORD`)로,  
   `-1 -f -`는 빈 인자로, `-Atc`는 `-N -e`로 교체
 - 캐시를 쓰는 서비스는 적재 후 관련 캐시 키를 비우는 단계 추가 (로컬 Redis에 한함)
-- RAG 사용 시: `test-data/rag/`의 샘플 문서를 AI 서비스 인덱싱 명령으로 적재하는 단계 추가  
-  (`ai-service-dev.md`의 `rag_indexer` 사용, 문서는 공개 가능한 가상 내용)
+- RAG 사용 시: AI 서비스 인덱서 명령(`python -m app.rag_index_cli`)을 실행하는 단계 추가  
+  (`RAG_SOURCE_DIR`이 가리키는 문서 폴더 기준, 변경 없는 문서는 재처리하지 않으므로 반복 실행 가능)
 
 ### 7. 배포 환경 적재 (첫 배포에만)
 

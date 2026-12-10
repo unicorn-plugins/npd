@@ -388,6 +388,8 @@ AI 서비스를 제외한 백엔드 서비스에 적용할 기술스택을 선�
 #### Step 2. AI 서비스 설계 → Agent: ai-engineer
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/design/ai-service-design.md`
+- **REFERENCE** (RAG 해당 시): `{NPD_PLUGIN_DIR}/resources/references/rag-indexing-retrieval.md` 1~3장  
+  (원본 문서 확보 방법 추천, 기본선·확장 구분, 설계 항목)
 - **TASK**: 핵심 솔루션의 AI 활용 기회를 우선순위화하고 LLM API 연동·프롬프트 설계·모델 선정·RAG·Function Calling·MCP·비용 최적화·AI 서비스 아키텍처를 설계
 - **EXPECTED OUTCOME**: `docs/design/ai-service-design.md` (AI 활용 기회 목록, 엔드포인트·프롬프트 설계, 모델 선정 근거, RAG/FC/MCP 설계, 비용·성능 최적화 전략, 아키텍처 다이어그램)
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
