@@ -64,7 +64,10 @@ AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
 > 필요한 정보는 모두 AI 개발 키트에 포함되어 있다. 원본이 필요한 경우는 키트에 누락이 있는 것이므로 Phase 1 / Step 1을 보완한다.
 > **단, Phase 1 / Step 1 (AI 개발 키트 컴파일)은 변환 단계이므로 원본 설계 문서 읽기가 필수이다.** 이 단계에서만 원본을 읽어 키트로 변환한다.
 
-> **환경 변수 명세 의무**: AI 개발 키트의 `docs/develop/dev-plan.md`는 설계서에서 식별된 모든 외부 의존성(메시지 브로커·DB·LLM·외부 API·시크릿)에 대해 **환경 변수 이름과 용도**를 명시한 표를 포함해야 한다. 이 표가 비어 있으면 Phase 1 / Step 1을 완료로 보지 않는다. 이후 Phase 2/3에서 신규 환경 변수가 도입될 때마다 같은 표에 추가하고 `.env.example`에 키 템플릿을 등록한다.
+> **환경 변수 명세 의무**: AI 개발 키트의 `docs/develop/dev-plan.md`는 설계서에서 식별된 모든 외부 의존성(메시지 브로커·DB·LLM·외부 API·시크릿)에 대해  
+> **환경 변수 이름과 용도**를 명시한 표(`dev-plan.md` 가이드 10-6, 외부 연동은 `external-integrations.md` ID와 상태 포함)를 포함해야 한다.  
+> 이 표가 비어 있으면 Phase 1 / Step 1을 완료로 보지 않는다.  
+> 이후 Phase 2/3에서 신규 환경 변수가 도입될 때마다 같은 표에 추가하고 `.env.example`에 키 템플릿을 등록한다.
 
 ## 에이전트 호출 규칙
 
@@ -127,6 +130,7 @@ AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
   - FRONTEND_PORT: {3000} (PLATFORM 결정 직후)
   - MOCK: {SINGLE} (Phase 1 / Step 3 완료 후)
   - TEST_MODE: {AUTO|MANUAL} (Phase 0 / Step 5)
+- 외부 연동: {EXT-ID}({제공자}): {설정|미설정}, ... (Phase 0 / Step 4, 값은 기록 금지, 없으면 `없음`)
 - 기술스택:
   - (JAVA) Java: {버전}, Spring Boot: {버전}, 빌드 도구: {Gradle/Maven}
   - (PYTHON) 백엔드 Python: {버전}, 웹 프레임워크: FastAPI, ORM: {SQLAlchemy}, 패키지 도구: {poetry/pip}
@@ -181,8 +185,9 @@ HighLevel 아키텍처 14.1 개발 단계에서 구현 범위를 사용자에게
 #### Step 3. Gemini API Key 확인
 프론트엔드 이미지 생성용 GEMINI_API_KEY 수집.
 
-#### Step 4. AI 서비스 크리덴셜 확인 (조건부)
-ai-service-design.md 존재 시 LLM/Tool/RAG 크리덴셜 수집.
+#### Step 4. 외부 연동 크리덴셜 확인 (조건부)
+`docs/design/external-integrations.md`(없으면 AI 서비스 설계서·HighLevel·시퀀스에서 식별)의 외부 연동 중  
+개발 범위에 속하고 `.env`에 없는 크리덴셜을 한 번에 요청 (LLM·외부 API·SaaS, OAuth2·Gemini 제외).
 
 #### Step 5. 테스트 모드 선택
 브라우저 테스트 모드(자동/수동) 선택 → AGENTS.md `지원 변수 > TEST_MODE`에 저장.
@@ -301,6 +306,10 @@ Step 1은 두 단계로 구성된다:
 
 > **참고**: Phase 0 / Step 2에서 OAuth2 크리덴셜을 사전 수집하였다. '나중에 설정'을 선택한 경우: 본 Step 에이전트에 "OAuth2 크리덴셜 미설정, 코드 구현만 진행하고 통합 테스트는 생략" 지시를 포함한다. Phase 3 진입 전에 `{PROJECT_DIR}/.env` 파일에서 다시 확인한다.
 
+> **외부 연동**: 이 서비스가 호출하는 외부 연동(`dev-plan.md` 10-6)은 infrastructure 어댑터로 실제 구현한다.  
+> `AGENTS.md > 외부 연동`에서 미설정인 항목은 에이전트에 "{EXT-ID} 크리덴셜 미설정, 실제 연동 코드·폴백까지 구현하고  
+> 실호출 통합 테스트는 생략, 결과에 미검증 기록" 지시를 포함한다.
+
 - **GUIDE** (`BACKEND_STACK`별 선택):
   - JAVA: `{NPD_PLUGIN_DIR}/resources/guides/develop/backend-api-dev.md`
   - PYTHON: `{NPD_PLUGIN_DIR}/resources/guides/develop/backend-api-dev-python.md`
@@ -339,7 +348,9 @@ Step 1은 두 단계로 구성된다:
 
 > **SKIP 조건**: Phase 1 / Step 1에서 AI SKIP으로 결정된 경우 건너뜀
 
-> **참고**: Phase 0 / Step 4에서 AI 서비스 크리덴셜을 사전 수집하였다. '나중에 설정'을 선택한 경우: 본 Step 에이전트에 "LLM 크리덴셜 미설정, 코드 구현만 진행하고 실제 LLM 호출 테스트는 생략" 지시를 포함한다. Phase 3 진입 전에 `{PROJECT_DIR}/.env` 파일에서 다시 확인한다.
+> **참고**: Phase 0 / Step 4에서 외부 연동(LLM 포함) 크리덴셜을 사전 수집하였다. 미설정 LLM·AI 부가 서비스가 있으면  
+> 본 Step 에이전트에 "{EXT-ID} 크리덴셜 미설정, 코드 구현만 진행하고 실제 LLM 호출 테스트는 생략" 지시를 포함한다.  
+> Phase 3 진입 전에 `{PROJECT_DIR}/.env` 파일에서 다시 확인한다.
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/ai-service-dev.md`
 - **TASK**: AI 서비스 설계서 기반 엔드포인트 구현, 프롬프트 작성, LLM 연동
@@ -382,6 +393,10 @@ Step 1은 두 단계로 구성된다:
     `app/bootstrap.py` 조립, `tests/`(통합 테스트)
 - **SKIP 조건**: Phase 1 / Step 1에서 AI SKIP으로 결정된 경우 건너뜀
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
+
+> **외부 연동 재확인** (Phase 3 진입 시): `AGENTS.md > 외부 연동`의 미설정 항목을 `.env`에서 다시 확인하고,  
+> 새로 설정된 항목은 해당 서비스의 실호출 통합 테스트를 수행한 뒤 상태를 `설정`으로 갱신  
+> (`phase0-presetup.md` Step 4 미설정 항목 처리 원칙)
 
 > **Phase 3 / Step 1, Step 2는 병렬 실행 가능** (단, Step 1은 Phase 2 / Step 1 완료 필요, Step 2는 Phase 2 / Step 1 + Step 3 완료 필요)
 
@@ -482,6 +497,8 @@ Phase 0 / Step 5에서 사전 수집된 테스트 모드를 적용한다.
   - 수동 모드: Phase 4 / Step 1~2 대화에서 보고된 이슈 + 수정·개선 내역 + 사용자 최종 판정
 - **TASK**: 전체 테스트 과정 요약 + 최종 결과 + 잔여 이슈/개선사항 정리
   - 프로토타입 커버리지 섹션 필수: 최종 화면·기능 커버리지(%), N/A 항목과 근거, Known Gaps
+  - 외부 연동 검증 현황 섹션 필수: `{EXT-ID}`별 제공자·크리덴셜 상태·실호출 검증 결과(PASS/FAIL/미검증)·  
+    미검증 사유와 설정 방법(환경변수·발급처)
 - **EXPECTED OUTCOME**: `docs/develop/test/final-report.md`
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
@@ -511,14 +528,15 @@ Phase 0 / Step 5에서 사전 수집된 테스트 모드를 적용한다.
 | 1 | `<!--ASK_USER-->` 발견 시 AskUserQuestion 도구를 호출할 것 (텍스트 출력 금지) |
 | 2 | **Phase 1 / Step 1 (AI 개발 키트 컴파일) 이후의 에이전트는 `docs/design/sequence/`, `docs/design/class/*.puml` 등 원본 설계 문서를 직접 읽지 않을 것** (AI 개발 키트만 사용. 원본이 필요한 경우 키트에 누락이 있는 것이므로 Phase 1 / Step 1을 보완) |
 | 3 | 외부 가이드(`{NPD_PLUGIN_DIR}/resources/guides/develop/*.md`)가 명시된 Step은 해당 가이드를 **반드시 Read로 로드한 뒤** 절차를 수행할 것. SKILL.md 본문의 요약만 보고 직접 수행하면 스킬 미준수로 간주 |
-| 4 | **Phase 2 완결 원칙**: Phase 2/Step 1~3의 산출물은 그 단계 안에서 실제 동작이 완성되어야 한다. "Phase 3에서 실제 연동", "추후 구현" 같은 미루기 주석·스텁을 금지한다. 외부 의존성(메시지 브로커·DB·LLM·외부 API) 사용이 설계서에 명시된 경우, 그 단계에서 실제 클라이언트 코드와 통합 테스트까지 완료한다 |
+| 4 | **Phase 2 완결 원칙**: Phase 2/Step 1~3의 산출물은 그 단계 안에서 실제 동작이 완성되어야 한다. "Phase 3에서 실제 연동", "추후 구현" 같은 미루기 주석·스텁을 금지한다. 외부 의존성(메시지 브로커·DB·LLM·외부 API) 사용이 설계서에 명시된 경우, 그 단계에서 실제 클라이언트 코드와 통합 테스트까지 완료한다. 크리덴셜 미설정 외부 연동(`AGENTS.md > 외부 연동`)은 실제 클라이언트 코드·폴백까지 완성하고 실호출 테스트만 생략하며, 결과에 미검증으로 기록한다 (mock 고정 응답 대체 금지) |
 | 5 | **하드코딩 금지 정책**: 모든 산출물 코드에서 (a) 시크릿/API Key, (b) 가격·환율 등 비즈니스 상수, (c) URL·포트, (d) 도메인 데이터 샘플(`MOCK_*`, `SAMPLE_*`, `FAKE_*` 등 명명 상수)이 코드 리터럴로 박혀 있으면 안 된다. 모두 환경변수·설정파일·시드 SQL·실제 API 응답 중 하나로 외부화한다 |
 | 6 | **스택 일관성**: `BACKEND_STACK` = PYTHON이면 Java 전용 가이드·표준(`backend-env-setup.md` 등 `-python` 없는 백엔드 4종, `java-*.md`, `standard_package_structure.md`)을 사용하지 않고 Gradle·Java 파일을 생성하지 않을 것. AI 서비스는 스택과 무관하게 Layered Architecture (DIP) 적용 |
 | 7 | **스텁 검출 게이트**: 각 Phase 완료 시 자동 검출을 실행한다. (a) `grep -rn "MOCK_\|SAMPLE_\|FAKE_" frontend/`, (b) `grep -rn "TODO\|FIXME\|HACK" .`, (c) `grep -rn "log.info.*\[EVENT\]" .` 결과가 0건이어야 다음 Phase로 진입한다. 의도적 잔존이 필요한 경우 같은 줄에 `// ALLOW: 사유` 또는 `<!-- ALLOW: 사유 -->` 주석으로 사유를 명시한다 |
 
 ## 완료 조건
 
-- [ ] Phase 0 / Step 1~6 완료 (개발 범위·크리덴셜·테스트 모드·진행 모드 결정)
+- [ ] Phase 0 / Step 1~6 완료 (개발 범위·크리덴셜·테스트 모드·진행 모드 결정)  
+  (외부 연동 목록 전 항목이 `AGENTS.md > 외부 연동`에 설정/미설정으로 기록됨)
 - [ ] Phase 1 / Step 1: AI 개발 키트 생성 완료 (`docs/develop/dev-plan.md` 확장 + `test/design-contract/*.spec.ts` 참고 자료)
 - [ ] Phase 1 / Step 2~6: 백엔드 환경·백킹서비스·프론트엔드·AI 서비스·실행 프로파일 완료
 - [ ] Phase 2 / Step 1~3: 백엔드 API·프론트엔드 Mock·AI 서비스 구현 완료 (해당 시)
@@ -533,7 +551,8 @@ Phase 0 / Step 5에서 사전 수집된 테스트 모드를 적용한다.
 - [ ] Phase 5 / Step 1: `README.md` 생성 완료 (프로젝트 루트)
 - [ ] 에러 0건
 - [ ] Phase 2 완료 시: 스텁 검출 게이트 3종(`MOCK_*`/`SAMPLE_*`/`FAKE_*`, `TODO/FIXME/HACK`, `log.info(EVENT)` 패턴) 결과 0건 (의도적 잔존은 `ALLOW:` 주석으로 사유 명시)
-- [ ] Phase 2 완료 시: 설계서에 명시된 외부 의존성(메시지 브로커·DB·LLM·외부 API)이 실제로 호출·검증됨 (스텁/`log.info()`만 있는 발행 메서드 금지)
+- [ ] Phase 2 완료 시: 설계서에 명시된 외부 의존성(메시지 브로커·DB·LLM·외부 API)이 실제로 호출·검증됨 (스텁/`log.info()`만 있는 발행 메서드 금지)  
+  (크리덴셜 미설정 외부 연동은 실제 클라이언트 코드 완성 + Final Report에 미검증 기록으로 대체)
 - [ ] Phase 3 완료 시: 프론트엔드 페이지·컴포넌트에 `MOCK_*`·`SAMPLE_*`·`FAKE_*` 명명 상수 0건 (grep으로 검증)
 - [ ] Python 서비스(백엔드 PYTHON·AI): `pytest` 통과 + python-layered-architecture-guide §7.1 금지 import 점검 결과 0건
 

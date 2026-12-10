@@ -705,6 +705,8 @@ curl -s http://localhost:{port}/actuator/health
 - [ ] **행위 계약 참고 확인**: `test/design-contract/{service-name}/*.spec.ts`의 it() 케이스 목록과 구현된 API 행위를 대조하여 누락 없음을 확인
 - [ ] **도메인 상수 외부화**: 가격·수수료·환율·임계값 등 비즈니스 상수는 `application.yml`의 `app.*` 프로퍼티 또는 DB 설정 테이블로 외부화한다. 코드 리터럴 금지
 - [ ] **ID 생성 일관성**: 동일 도메인 식별자(예: 사용자 ID)는 단일 유틸리티 클래스에서만 생성한다. 서비스마다 `email.hashCode()` 등으로 임의 생성 금지
+- [ ] **외부 연동 구현**: `dev-plan.md` 10-6에서 이 서비스가 호출하는 외부 연동은 infrastructure 어댑터로 실제 구현하고  
+  키·URL은 `application.yml` 환경변수로 주입. 크리덴셜 미설정 항목은 실호출 테스트만 생략하고 결과에 `미검증({EXT-ID})` 기록
 - [ ] **환경 변수 명세 동기화**: 본 단계에서 신규로 도입한 환경 변수는 즉시 루트 `.env.example`에 키와 주석 형태로 등록
 - [ ] **이벤트 스텁 잔존 검출**: `grep -rn "log.info.*\[EVENT\]" {service-name}/src/main/` 결과가 0건이어야 한다 (5.5단계 적용 서비스에 한함)
 

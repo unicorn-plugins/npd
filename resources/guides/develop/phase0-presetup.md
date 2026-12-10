@@ -6,7 +6,8 @@
 ## 입력
 
 - `docs/design/high-level-architecture.md` (Step 1, Step 2, Step 4 판별 소스)
-- `docs/design/ai-service-design.md` (Step 4 존재 여부 판별)
+- `docs/design/external-integrations.md` (Step 4 외부 연동 목록, 없으면 Step 4의 대체 식별 사용)
+- `docs/design/ai-service-design.md` (Step 4 대체 식별 소스)
 - 프로젝트 루트 `.env`, `.env.example` (Step 2~4 크리덴셜 적재 위치)
 
 ## 공통 원칙
@@ -82,26 +83,42 @@
 
 ---
 
-## Step 4. AI 서비스 크리덴셜 확인 (조건부)
+## Step 4. 외부 연동 크리덴셜 확인 (조건부)
 
-1. `docs/design/ai-service-design.md`의 존재 여부를 확인
-2. 미존재 시 → AI 서비스 없음 → 이 Step 건너뜀
-3. 존재 시 다음을 식별:
-   - LLM 제공자 및 모델명 (예: OpenAI/gpt-4o, Anthropic/claude-3-5-sonnet 등)
-   - 웹검색 Tool 사용 여부 (Tavily 등)
-   - RAG 사용 여부 및 벡터 DB 종류 (ChromaDB, Qdrant 등)
-   - LangSmith 모니터링 사용 여부
-4. `{PROJECT_DIR}/.env` 파일에 해당 키가 이미 설정되어 있는지 확인
-5. 누락된 크리덴셜이 있으면 사용자에게 요청:
+LLM·외부 API·SaaS 등 프로젝트 밖 시스템의 크리덴셜을 한 번에 확인·요청.  
+OAuth2 Provider는 Step 2, 이미지 생성용 `GEMINI_API_KEY`는 Step 3에서 처리하므로 제외.
+
+1. **목록 확보**
+   - `docs/design/external-integrations.md`가 있으면 2장·3장 표를 그대로 사용  
+     ("외부 연동 없음"이면 이 Step 건너뜀)
+   - 없으면(이전 버전 design 산출물) 아래 소스에서 직접 식별해 같은 항목(ID·제공자·용도·호출 서비스·환경변수·발급처·  
+     테스트 대체 수단·필수 여부)으로 정리:
+     - `docs/design/ai-service-design.md`: LLM 제공자·모델, 웹검색 Tool, 벡터 DB, MCP 서버, LangSmith
+     - `docs/design/high-level-architecture.md`: 1.2 외부 시스템 연동, 기술 스택
+     - `docs/design/sequence/outer/*.puml`·`inner/*.puml`: 외부 시스템 참여자
+     - 식별 결과가 0건이면 이 Step 건너뜀
+2. **범위 필터**: Step 1에서 선택한 개발 범위의 서비스·기능이 호출하는 연동만 남김
+3. **설정 여부 확인**: 각 환경변수가 `{PROJECT_DIR}/.env`에 값과 함께 있는지 확인  
+   (값은 출력·기록하지 않고 존재 여부만 판정)
+4. 누락된 항목이 있으면 한 번에 요청:
 
 <!--ASK_USER-->
-{"title":"AI 서비스 크리덴셜 요청","questions":[
-  {"question":"설계서에 다음 AI 서비스 연동이 정의되어 있습니다:\n\n{식별된 LLM 제공자/모델, Tool, RAG 등 목록}\n\n아래 크리덴셜을 입력해 주세요 (미발급 항목은 비워두면 됩니다):\n\n**필수:**\n- {LLM 제공자} API Key (예: OPENAI_API_KEY)\n\n**선택 (해당 시):**\n- Tavily API Key (웹검색 Tool 사용 시)\n- LangSmith API Key (LLM 호출 모니터링)\n- Vector DB 접속 정보 (RAG 사용 시)\n\n크리덴셜을 입력하거나 '나중에 설정'을 선택하세요.","type":"text"}
+{"title":"외부 연동 크리덴셜 요청","questions":[
+  {"question":"설계서의 외부 연동 중 크리덴셜이 없는 항목입니다:\n\n| ID | 제공자 | 용도 | 필수 | 환경변수 | 발급처 | 테스트 대체 수단 |\n{누락 항목 행}\n\n진행 방법을 선택해 주세요.\n- 직접 입력: `.env`에 직접 값을 넣은 뒤 계속 (권장, 키가 대화에 남지 않음)\n- 여기에 입력: 다음 질문에서 `환경변수=값` 형식으로 입력\n- 나중에 설정: 코드는 실제 연동으로 구현하고 실호출 검증만 미검증으로 남김","type":"radio","options":["직접 .env에 입력 후 계속","여기에 입력","나중에 설정"]}
 ]}
 <!--/ASK_USER-->
 
-6. 사용자가 크리덴셜을 제공하면 `.env` 파일에 반영
-7. '나중에 설정'을 선택한 경우: `.env.example`에 해당 환경변수 키를 빈 값으로 추가
+5. **선택별 처리**
+   - **직접 .env에 입력 후 계속**: 사용자 완료 응답 후 3을 다시 수행. 여전히 빈 항목은 '나중에 설정'으로 처리
+   - **여기에 입력**: 입력받은 값을 `.env`에 반영 (응답·로그·산출물에 값 재출력 금지)
+   - **나중에 설정**: 해당 항목을 미설정으로 기록
+6. 모든 항목의 환경변수 키를 `.env.example`에 빈 값으로 추가 (이미 있으면 생략)
+7. **상태 기록**: `AGENTS.md > ### develop > 외부 연동`에 `{EXT-ID}({제공자}): 설정|미설정` 목록 기록 (값 기록 금지)
+
+> **미설정 항목 처리 원칙** (Phase 2 이후 공통):
+> - 클라이언트 코드·설정·폴백은 실제 연동 기준으로 완성 (스텁·mock 고정 응답으로 대체 금지)
+> - 실호출 통합 테스트만 생략하고, 결과 문서와 Final Report에 "미검증(크리덴셜 미설정)"으로 기록
+> - Phase 3 진입 전과 Phase 4 시작 전에 `.env`를 다시 확인해 설정된 항목은 실호출 검증 수행
 
 ---
 
@@ -149,5 +166,6 @@
   - `진행 모드: {단계별 승인|자동 진행}`
   - `개발 범위: {선택된 Phase 목록}`
   - `지원 변수 > TEST_MODE: {AUTO|MANUAL}`
-- `{PROJECT_DIR}/.env`: 사용자가 직접 제공한 크리덴셜 (OAuth2/Gemini/AI LLM)
+- `AGENTS.md > ### develop > 외부 연동`: `{EXT-ID}({제공자}): 설정|미설정` (Step 4)
+- `{PROJECT_DIR}/.env`: 사용자가 제공한 크리덴셜 (OAuth2/Gemini/외부 연동)
 - `{PROJECT_DIR}/.env.example`: 누락된 크리덴셜의 키 등록 (빈 값)

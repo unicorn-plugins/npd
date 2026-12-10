@@ -80,6 +80,7 @@ AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
 - ORG: {입력값}, ROOT: {입력값} (Phase 0 / Step 2에서 기록)
 - CLOUD: {선택값} (Phase 0 / Step 3에서 기록)
 - 설계 아키텍처 패턴: {서비스명}→{패턴}, ... (Phase 2 / Step 3-2 완료 후 기록)
+- 외부 연동 제공자: {EXT-ID}→{제공자}, ... (Phase 3 / Step 3 완료 후 기록, 연동 없으면 `없음`)
 - 마지막 완료 Phase/Step: Phase 1/Step 0
 ```
 
@@ -98,7 +99,7 @@ Phase 1: 아키텍처 기반 설계 (패턴 선정 + 패턴 리뷰 + 논리 아�
    ↓
 Phase 2: 상세 설계 (시퀀스 + API + 클래스 + 데이터)
    ↓
-Phase 3: 종합 아키텍처 (HighLevel + AI 서비스)
+Phase 3: 종합 아키텍처 (HighLevel + AI 서비스 + 외부 연동 목록)
    ↓
 Phase 4: 완료 보고
 ```
@@ -391,6 +392,25 @@ AI 서비스를 제외한 백엔드 서비스에 적용할 기술스택을 선�
 - **EXPECTED OUTCOME**: `docs/design/ai-service-design.md` (AI 활용 기회 목록, 엔드포인트·프롬프트 설계, 모델 선정 근거, RAG/FC/MCP 설계, 비용·성능 최적화 전략, 아키텍처 다이어그램)
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
+#### Step 3. 외부 연동 목록 정리 → Agent: architect + ai-engineer (AI 서비스 존재 시)
+
+- **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/design/external-integration.md`
+- **TASK**: 설계 산출물 전체에서 외부 시스템(LLM·외부 API·SaaS·인증 Provider 등)을 식별하고  
+  연동별 필요 크리덴셜·환경변수·발급처·테스트 대체 수단을 정리 (ai-engineer는 LLM·AI 부가 서비스 항목 담당)
+- **제공자 선택** (대안이 있고 비용·계정이 걸린 항목, 가이드 3):
+  - **자동 진행 모드** → 권장 제공자를 적용하고 근거를 산출물 4장에 기록 (질문 없음)
+  - **단계별 승인 모드** → 해당 항목이 있으면 아래 형식으로 질문 (항목 수만큼 반복, 권장안을 첫 옵션으로):
+
+<!--ASK_USER-->
+{"title":"외부 연동 제공자 선택","questions":[
+  {"question":"{EXT-ID} {분류} — {용도}\n권장: {권장 제공자} ({근거 요약})\n개발 단계에서 이 제공자의 크리덴셜을 요청합니다.","type":"radio","options":["{권장 제공자} (권장)","{대안 1}","{대안 2}"]}
+]}
+<!--/ASK_USER-->
+
+  - 권장안과 다른 제공자를 고르면 `ai-service-design.md`·`high-level-architecture.md`의 해당 부분도 갱신
+- **EXPECTED OUTCOME**: `docs/design/external-integrations.md` (외부 연동이 없으면 "외부 연동 없음"과 근거)
+- **POST-ACTION**: `AGENTS.md > ### design > 외부 연동 제공자`와 마지막 완료 Phase/Step 업데이트
+
 ---
 
 ### Phase 4: 완료 보고
@@ -430,6 +450,9 @@ AI 서비스를 제외한 백엔드 서비스에 적용할 기술스택을 선�
 #### AI
 - docs/design/ai-service-design.md — AI 서비스 설계
 
+#### 외부 연동
+- docs/design/external-integrations.md — 외부 연동 목록 (크리덴셜·환경변수·발급처, `/npd:develop` Phase 0 입력)
+
 ### 다음 단계
 `/npd:develop` 으로 개발을 시작하세요.
 ```
@@ -462,6 +485,8 @@ AI 서비스를 제외한 백엔드 서비스에 적용할 기술스택을 선�
 5. 설계 산출물 간 상호 일관성 확인 (유저스토리 ID 추적, API-시퀀스-클래스 일치)
 6. Python 서비스 클래스 설계가 `class-design.md`의 Python 품질 기준  
    (`python-layered-architecture-guide.md` §7 설계 수준 항목)을 통과함
+7. `external-integrations.md`의 외부 연동이 외부·내부 시퀀스의 외부 시스템 참여자와 일치하고,  
+   모든 항목에 환경변수·발급처가 있음 (제공자 미정 0건)
 
 ## 상태 정리
 
