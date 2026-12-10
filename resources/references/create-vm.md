@@ -16,11 +16,22 @@
   
 ### 출력: 생성된 EC2 클릭하여 확인 
 - Public IP: '퍼블릭 IPv4 주소'
-- SSH Key: 생성시 다운로드
+- SSH Key: 생성시 다운로드  
+  (필수) 다운로드한 SSH Key 파일은 반드시 ~/.ssh 디렉토리로 이동하여 저장하고 Read Only로 변경  
+  ```
+  mkdir ~/.ssh
+  mv ~/Downloads/{SSH Key파일명} ~/.ssh/
+  chmod 400 ~/.ssh/{SSH Key파일명}
+  ```
+  예)
+  ```
+  mv ~/Downloads/my-ec2.pem ~/.ssh/
+  chmod 400 ~/.ssh/my-ec2.pem
+  ```
 - OS User: ubuntu
 ### 테스트
 ssh ubuntu@{Public IP} -i {SSH Key파일 경로}  
-ex) ssh ubuntu@3.34.99.128 -i ~/workspace/ssh-key/my-ec2.pem
+ex) ssh ubuntu@3.34.99.128 -i ~/.ssh/my-ec2.pem
 ### 방화벽 오픈 
 - 생성된 EC2 클릭 
 - 보안탭에서 '보안그룹' 클릭 
@@ -69,11 +80,22 @@ VM 생성 후 [(필수) VM 접속 Config 파일 생성](#필수-vm-접속-config
 - 키 쌍 이름: 기본값 이용 또는 수정.  이 파일이 VM 접근 SSH Key임 
 ### 출력: 생성된 VM 클릭하여 확인 
 - Public IP: '기본 NIC 공용 IP'
-- SSH Key: 생성시 다운로드
+- SSH Key: 생성시 다운로드  
+  (필수) 다운로드한 SSH Key 파일은 반드시 ~/.ssh 디렉토리로 이동하여 저장하고 Read Only로 변경  
+  ```
+  mkdir -p ~/.ssh
+  mv ~/Downloads/{SSH Key파일명} ~/.ssh/
+  chmod 400 ~/.ssh/{SSH Key파일명}
+  ```
+  예)
+  ```
+  mv ~/Downloads/my-vm.pem ~/.ssh/
+  chmod 400 ~/.ssh/my-vm.pem
+  ```
 - OS User: azureuser
 ### 테스트
 ssh azureuser@{Public IP} -i {SSH Key파일 경로}
-ex) ssh azureuser@20.249.211.13 -i ~/workspace/ssh-key/my-vm.pem
+ex) ssh azureuser@20.249.211.13 -i ~/.ssh/my-vm.pem
 ### 방화벽 오픈 
 - 생성된 VM 클릭
 - 좌측 메뉴에서 '네트워킹 > 네트워킹 설정' 클릭 
@@ -120,7 +142,8 @@ VM 생성 후 [(필수) VM 접속 Config 파일 생성](#필수-vm-접속-config
   확실하게 확인   
   - 'VM 인스턴스'목록의 '연결'컬럼의 SSH 우측 클릭하고 '브라우저 창에서 열기' 선택 
   - '@'앞에 있는것이 OS User명 
-- SSH Key:
+- SSH Key:  
+	(필수) SSH Key는 반드시 ~/.ssh 디렉토리에 생성하여 저장  
 	SSH Key 생성: ~/.ssh에 gcp_key(개인키), gcp_key.pub(공개키) 파일 생성
 	```
 	ssh-keygen -t rsa -b 4096 -f ~/.ssh/gcp_key -C "{USER}" -N ""
@@ -172,27 +195,43 @@ VM 생성 후 [(필수) VM 접속 Config 파일 생성](#필수-vm-접속-config
 아래 명령 수행하여 예제를 참고하여 본인 VM의 접속 정보 등록  
 (주의) **이 작업은 반드시 해주세요**. AI가 이 정보를 읽어 필요한 툴을 자동으로 설치합니다.   
 ```
-code ~/.ssh/config 
+cd ~/.ssh
+code config 
 ```
 
 예시)  
-Host 뒤의 값은 본인이 기억하기 쉬운 이름으로 아무거나 지정하시면 됩니다.  
+Host 뒤의 값은 본인이 기억하기 쉬운 이름으로 아무거나 지정하시면 됩니다.    
+HostName 뒤에 IP를 지정   
+User와 IdentityFile을 정확히 지정     
+
+AWS예제:  
 ```
 Host aws
     HostName 3.36.58.0
     Port 22
     User ubuntu
     IdentityFile ~/.ssh/my-ec2.pem
+```
 
+Azure 예제:  
+```
 Host azure
     HostName 20.249.211.13
     Port 22
     User azureuser
     IdentityFile ~/.ssh/my-vm.pem
+```
 
+GCP 예제:  
+```
 Host gcp
     HostName 34.64.192.123
     Port 22
     User hiondal
     IdentityFile ~/.ssh/gcp_key
 ```
+
+설정 후 연결 되는지 테스트 합니다.    
+ssh {Host}
+예시: ssh aws
+
