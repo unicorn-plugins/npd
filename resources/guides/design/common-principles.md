@@ -9,6 +9,28 @@
 
 ---
 
+## 백엔드 스택별 참조 표준
+
+`{BACKEND_STACK}`(Phase 0에서 선택, `AGENTS.md`의 `### design` 진행상황에 기록)에 따라 참조 표준을 구분함.  
+AI Pipeline 등 AI 서비스는 `{BACKEND_STACK}`과 무관하게 항상 **Python/FastAPI** 열을 적용함.
+
+| 구분 | Java/Spring Boot | Python/FastAPI |
+|------|------------------|----------------|
+| 설계 아키텍처 패턴 | Layered Architecture / Clean Architecture 선택 | Layered Architecture (DIP) 고정 |
+| 아키텍처·패키지 구조 | `standard_package_structure.md` | `python-layered-architecture-guide.md` §3·§4 |
+| 클래스 설계서 샘플 | `sample-클래스설계서.puml` | `sample-클래스설계서-python.puml` |
+| 주석 표준 | `standard_comment.md` | `python-comment-guide.md` |
+| 테스트 전략 | `standard_testcode.md` | `python-layered-architecture-guide.md` §5.8 |
+| 설계 점검 | 각 가이드 품질 기준 | 각 가이드 품질 기준 + `python-layered-architecture-guide.md` §7 |
+
+- 경로 기준: 표준 문서는 `{NPD_PLUGIN_DIR}/resources/references/`, 샘플은 `{NPD_PLUGIN_DIR}/resources/samples/`
+- Python 적용 대상(백엔드 서비스·AI 서비스)에는 Java 전용 참조(`standard_package_structure.md`,  
+  `sample-클래스설계서.puml`, `java-*.md`)를 사용하지 않음
+- Python 서비스 설계 시 다이어그램과 설명은 구현체가 아닌 **포트 이름 기준**으로 기술함  
+  (구현체가 바뀌어도 설계가 유효하도록 함 — `python-comment-guide.md` §8)
+
+---
+
 ## 병렬 처리 전략: 의존성 분석 및 병렬 처리
 
 설계 단계에서 복수의 작업 항목(마이크로서비스, 화면, API 등)을 설계할 때, 작업 간 의존성을 분석하여 병렬 처리를 최적화합니다.

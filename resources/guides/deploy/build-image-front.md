@@ -90,7 +90,10 @@ dist
 .dart_tool/
 .packages
 .venv/
+**/.venv/
 .pytest_cache/
+**/.pytest_cache/
+**/.env*
 chroma_db/
 deployment/
 !deployment/container/
@@ -265,6 +268,8 @@ docker build \
 > **Flutter Web의 경우**: 동일한 명령을 사용한다. Dockerfile 내부에서 Flutter SDK 빌드가 수행되므로 호스트에 Flutter SDK가 설치되어 있지 않아도 된다.
 
 ### 이미지 레지스트리 푸시
+
+> `/npd:deploy-compose`(VM 1대 compose 배포)에서는 이 절과 이미지 빌드 명령을 생략 (VM에서 `docker compose build`로 빌드).
 
 빌드된 이미지를 `[실행정보]`의 레지스트리에 태그하고 푸시한다.
 

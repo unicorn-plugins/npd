@@ -21,6 +21,11 @@
 | API 테스트 결과 | `docs/develop/api-test-result.md` |
 | 샘플 데이터 | `{service}/src/test/resources/data/` |
 
+<!-- IF BACKEND_STACK == PYTHON -->
+> Python 백엔드는 구현 코드 위치 `{service-name}/app/`, 샘플 데이터 위치 `{service}/tests/data/` 사용.  
+> 이 문서의 `{service}/src/test/resources/data/` 경로는 모두 `{service}/tests/data/`로 대체.
+<!-- ENDIF -->
+
 ---
 
 ## 방법론
@@ -29,6 +34,7 @@
 
 ### API 목록
 어노테이션/패턴 기반으로 Controller와 Router를 탐색하여 API 목록을 정리한다.
+<!-- IF BACKEND_STACK == JAVA -->
 ```bash
 # Spring Boot controller 찾기
 grep -rn "@RestController\|@Controller" --include="*.java" --include="*.kt" .
@@ -37,6 +43,16 @@ grep -rn "@RequestMapping\|@GetMapping\|@PostMapping\|@PutMapping\|@DeleteMappin
 # AI 서비스 router 찾기 (FastAPI/Express/Flask 등)
 grep -rn "app\.get\|app\.post\|router\.\|@app\.route\|@router\." --include="*.py" --include="*.ts" --include="*.js" .
 ```
+<!-- ELIF BACKEND_STACK == PYTHON -->
+```bash
+# FastAPI 라우트 데코레이터 찾기 (백엔드·AI 서비스 공통, 가상환경 제외)
+grep -rnE "@(router|app)\.(get|post|put|patch|delete)\(" --include="*.py" --exclude-dir=.venv .
+# 라우터 prefix 확인 (APIRouter(prefix=...), include_router(..., prefix=...))
+grep -rnE "APIRouter\(|include_router\(" --include="*.py" --exclude-dir=.venv .
+# 또는 서비스 기동 후 OpenAPI 문서에서 경로·메서드 추출
+curl -s http://localhost:{port}/openapi.json | jq -r '.paths | to_entries[] | .key as $p | .value | keys[] | "\(.) \($p)"'
+```
+<!-- ENDIF -->
 탐색된 controller/router의 각 엔드포인트를 아래 형식으로 정리한다.
 ```
 # API 목록
@@ -53,7 +69,11 @@ grep -rn "app\.get\|app\.post\|router\.\|@app\.route\|@router\." --include="*.py
 
 **절차:**
 1. 위 API 목록에서 탐색된 **Controller/Router 클래스**를 읽어 각 API의 요청 데이터 구조를 분석하고, 참조하는 DTO 클래스를 추적하여 테스트에 필요한 데이터를 식별한다
+<!-- IF BACKEND_STACK == JAVA -->
 2. 컬럼명/테이블명은 **JPA가 생성한 실제 스키마**를 확인한다. 
+<!-- ELIF BACKEND_STACK == PYTHON -->
+2. 컬럼명/테이블명은 **Alembic 마이그레이션으로 생성된 실제 스키마**(`alembic/versions/`, DB 조회)를 확인
+<!-- ENDIF -->
 3. 서비스별 SQL seed 스크립트를 작성한다:
    - `{service}/src/test/resources/data/seed.sql` — 기본 테스트 데이터
    - 테이블 TRUNCATE → INSERT 순서로 작성 (멱등성 보장)
@@ -74,12 +94,32 @@ grep -rn "app\.get\|app\.post\|router\.\|@app\.route\|@router\." --include="*.py
 
 ### 빌드 사전 확인
 - 서비스 기동 전 빌드 성공을 확인한다 (빌드 실패 상태에서 서비스 기동을 방지)
+<!-- IF BACKEND_STACK == JAVA -->
 ```bash
 # 백엔드 빌드 확인
 ./gradlew clean build 2>&1 | tail -10
 echo "Exit code: $?"
 ```
 - BUILD SUCCESSFUL 확인 후 서비스 기동 진행
+<!-- ELIF BACKEND_STACK == PYTHON -->
+```bash
+# 서비스별 빌드 확인 (각 {service-name} 디렉토리에서 수행)
+cd {service-name}
+# 의존성 설치: .venv에 설치 (run-backend.py가 .venv의 python을 사용)
+python -m venv .venv                     # 최초 1회
+.venv/Scripts/python -m pip install -e . # macOS/Linux: .venv/bin/python
+# poetry 사용 시: poetry config virtualenvs.in-project true && poetry install
+# 테스트 실행
+.venv/Scripts/python -m pytest -q
+echo "Exit code: $?"
+# DIP 금지 import 점검 (python-layered-architecture-guide.md §7.1, 두 명령 모두 출력 0건이어야 함)
+# 패턴에 서비스가 사용하는 외부 라이브러리(sqlalchemy 등) 추가
+grep -rnE "^(from|import) (psycopg|sqlalchemy|httpx|requests)" app/application app/domain
+grep -rn "infrastructure" app/presentation app/application app/domain
+```
+- 의존성 설치 성공 + pytest 전체 통과 + §7.1 점검 위반 0건 확인 후 서비스 기동 진행
+- DB 사용 서비스는 기동 전 `alembic upgrade head`로 테이블 생성
+<!-- ENDIF -->
 - 빌드 실패 시: 에러 수정 후 재빌드 (서비스 기동 불요)
 
 ### 인증 토큰 획득 (OAuth2/소셜 로그인 프로젝트)
@@ -94,6 +134,7 @@ OAuth2 소셜 로그인은 외부 Provider(Google, 카카오 등) 리디렉트�
 
 **2단계: 테스트 전용 로그인 엔드포인트 구현**
 
+<!-- IF BACKEND_STACK == JAVA -->
 인증 담당 서비스에 `@Profile("dev")` 조건의 테스트 전용 컨트롤러를 추가한다:
 
 ```java
@@ -119,6 +160,14 @@ public class TestAuthController {
 ```
 
 - `@Profile("dev")` → 개발 환경에서만 활성화, 프로덕션에 노출되지 않음
+<!-- ELIF BACKEND_STACK == PYTHON -->
+인증 담당 서비스에 개발 환경 전용 테스트 로그인 라우트 추가:
+
+- 위치: `app/presentation/api.py`의 `create_app()` 안에서 개발 환경 플래그(환경변수, `.env.example`에 등록)일 때만 등록
+- 처리: 요청의 `userId`로 application 서비스(토큰 발급 포트 `TokenIssuerPort` 사용)를 호출해 `accessToken` 반환
+- 경로·응답 형식은 Java와 동일: `POST /api/test/login` → `{"accessToken": "..."}`
+- 운영 설정에서는 라우트 미등록, 프로덕션에 노출되지 않음
+<!-- ENDIF -->
 - seed.sql에 테스트용 사용자 데이터가 미리 등록되어 있어야 함
 
 **3단계: 토큰 획득 및 사용**
@@ -228,9 +277,21 @@ curl -X POST http://localhost:{port}/api/v1/{resource} \
 
 ## 주의사항
 
+<!-- IF BACKEND_STACK == JAVA -->
 - **빌드 실패 시 서비스 기동 금지**: `./gradlew clean build` 성공 확인 후 서비스를 기동한다. 빌드 실패 상태에서 테스트를 시도하지 않는다
 - **서비스 기동은 반드시 run-backend.py 사용**: `./gradlew bootRun` 직접 실행 시 환경변수가 누락되므로 반드시 실행 프로파일 도구를 사용한다
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- **빌드 실패 시 서비스 기동 금지**: 의존성 설치·pytest 통과 확인 후 서비스 기동. 실패 상태에서 테스트 시도 금지
+- **서비스 기동은 반드시 run-backend.py 사용**: `python run_api.py`·`uvicorn` 직접 실행 시 환경변수가 누락되므로  
+  `.run/{service-name}.run.xml` 기반 실행기 사용
+<!-- ENDIF -->
 - **테스트 실패 시 우회 금지**: API 응답이 기대와 다를 경우 테스트 기대값을 변경하지 말고 구현 코드를 수정한다
+<!-- IF BACKEND_STACK == JAVA -->
 - **JPA 스키마 확인 필수**: seed.sql 작성 시 엔티티 클래스의 `@Column`, `@Table` 어노테이션이 아닌 JPA가 실제 생성한 테이블/컬럼명을 확인한다 (네이밍 전략에 따라 camelCase → snake_case 변환될 수 있음)
 - **OAuth2 프로젝트의 토큰 획득**: 테스트 전용 엔드포인트(`@Profile("dev")`)를 통해 토큰을 획득한다. 외부 Provider 리디렉트는 AI 에이전트가 수행할 수 없다
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- **스키마 확인 필수**: seed.sql 작성 시 `orm_models.py` 매핑이 아닌 Alembic 마이그레이션 적용 후 실제 테이블/컬럼명 확인
+- **OAuth2 프로젝트의 토큰 획득**: 개발 환경 전용 테스트 로그인 라우트로 토큰 획득.  
+  외부 Provider 리디렉트는 AI 에이전트가 수행 불가
+<!-- ENDIF -->
 - **API 의존 순서 준수**: 참조 관계가 있는 API는 선행 API를 먼저 호출한다 (예: 사용자 생성 → 주문 생성)

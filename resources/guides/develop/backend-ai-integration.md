@@ -1,5 +1,7 @@
 # 백엔드-AI 서비스 연동 가이드
 
+> `BACKEND_STACK` == JAVA 전용 가이드. PYTHON은 `backend-ai-integration-python.md` 사용
+
 ## 목적
 
 백엔드 서비스에서 AI 서비스를 호출하는 연동 코드를 구현하고, 장애 격리 패턴(Circuit Breaker, Fallback)을 설정한다.

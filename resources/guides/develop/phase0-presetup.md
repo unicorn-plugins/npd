@@ -61,7 +61,8 @@
 5. 사용자가 크리덴셜을 제공하면 `.env` 파일에 반영
 6. '나중에 설정'을 선택한 경우: `.env.example`에 해당 환경변수 키를 빈 값으로 추가
 
-> **참조 문서**: `{NPD_PLUGIN_DIR}/resources/guides/develop/oauth-guide.md` — GitHub/Google/Kakao 앱 등록 절차, 필요 환경변수, Redirect URI 패턴, Spring Boot + 프론트엔드(React/Vue/Flutter) 구현 전체 패턴
+> **참조 문서**: `{NPD_PLUGIN_DIR}/resources/guides/develop/oauth-guide.md` — GitHub/Google/Kakao 앱 등록 절차,  
+> 필요 환경변수, Redirect URI 패턴, 백엔드(Spring Boot 또는 FastAPI) + 프론트엔드(React/Vue/Flutter) 구현 전체 패턴
 
 ---
 

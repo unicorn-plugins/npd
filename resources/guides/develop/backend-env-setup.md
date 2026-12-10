@@ -1,5 +1,7 @@
 # 백엔드 환경 구성 가이드
 
+> `BACKEND_STACK` == JAVA 전용 가이드. PYTHON은 `backend-env-setup-python.md` 사용
+
 ## 목적
 
 Gradle Wrapper 생성, 멀티모듈 build.gradle 구성, 서비스별 application.yml 작성, 공통 모듈 개발을 수행한다.

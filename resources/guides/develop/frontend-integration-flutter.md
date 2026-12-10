@@ -48,6 +48,7 @@ Mock API(Prism)를 실제 백엔드 API로 전환하고 E2E 동작을 확인한�
 
 `docs/develop/backing-service-result.md`를 읽어 아래 항목을 파악한다.
 
+<!-- IF BACKEND_STACK == JAVA -->
 | 파악할 항목 | 확인 방법 |
 |-----------|---------|
 | 백엔드 API URL과 포트 | `backing-service-result.md`에서 확인 |
@@ -55,6 +56,15 @@ Mock API(Prism)를 실제 백엔드 API로 전환하고 E2E 동작을 확인한�
 | 인증 방식 | 백엔드 인증 Controller의 SecurityConfig 및 어노테이션 확인 |
 | 로그인 엔드포인트 | 백엔드 인증 Controller에서 `@PostMapping` 경로 확인 |
 | 토큰 갱신 엔드포인트 | POST /auth/refresh 또는 유사 엔드포인트 |
+<!-- ELIF BACKEND_STACK == PYTHON -->
+| 파악할 항목 | 확인 방법 |
+|-----------|---------|
+| 백엔드 API URL과 포트 | `backing-service-result.md`에서 확인 |
+| CORS 허용 Origins | 백엔드 `CORS_ALLOWED_ORIGINS` 값과 `app/presentation/api.py`의 `CORSMiddleware` 설정 확인 |
+| 인증 방식 | 백엔드 인증 서비스 `app/presentation/api.py`의 인증 의존성(`Depends`) 확인 |
+| 로그인 엔드포인트 | 백엔드 인증 라우트(`@router.post`/`@app.post`) 경로 확인 |
+| 토큰 갱신 엔드포인트 | POST /auth/refresh 또는 유사 엔드포인트 |
+<!-- ENDIF -->
 
 백엔드 서버가 실제로 응답하는지 확인한다.
 
@@ -90,6 +100,7 @@ bash tools/generate-runtime-env.sh && cat frontend/web/runtime-env.js
 
 백엔드와 AI 서비스의 실제 코드를 읽어 엔드포인트 경로, 요청/응답 필드명·타입을 파악한다.
 
+<!-- IF BACKEND_STACK == JAVA -->
 ```bash
 # Spring Boot controller 찾기 (어노테이션 기반)
 grep -rn "@RestController\|@Controller" --include="*.java" --include="*.kt" .
@@ -98,6 +109,16 @@ grep -rn "@RequestMapping\|@GetMapping\|@PostMapping\|@PutMapping\|@DeleteMappin
 # AI 서비스 router 찾기 (FastAPI/Express/Flask 등)
 grep -rn "app\.get\|app\.post\|router\.\|@app\.route\|@router\." --include="*.py" --include="*.ts" --include="*.js" .
 ```
+<!-- ELIF BACKEND_STACK == PYTHON -->
+```bash
+# FastAPI 라우트 데코레이터 찾기 (백엔드·AI 서비스 공통, 가상환경 제외)
+grep -rnE "@(router|app)\.(get|post|put|patch|delete)\(" --include="*.py" --exclude-dir=.venv .
+# 라우터 prefix 확인 (APIRouter(prefix=...), include_router(..., prefix=...))
+grep -rnE "APIRouter\(|include_router\(" --include="*.py" --exclude-dir=.venv .
+# 또는 서비스 기동 후 OpenAPI 문서로 경로·요청/응답 스키마 확인
+curl -s http://localhost:{port}/openapi.json
+```
+<!-- ENDIF -->
 
 확인 항목:
 - 어노테이션/데코레이터에 정의된 실제 엔드포인트 경로

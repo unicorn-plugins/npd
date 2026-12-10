@@ -58,6 +58,12 @@ AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
 워크플로우 단계에 `Agent: {agent-name}`이 명시된 경우,
 메인 에이전트는 해당 단계를 직접 수행하지 않고, `{NPD_PLUGIN_DIR}/resources/guides/call-subagent.md`에 따라 서브 에이젼트 호출 
 
+### 스택 컨텍스트 전달
+
+- Phase 1 이후 모든 서브 에이전트 호출 프롬프트에 `{BACKEND_STACK}` 값을 명시
+- 함께 전달: `common-principles.md`의 "백엔드 스택별 참조 표준" 중 해당 스택 열의 참조 경로
+- AI 서비스를 다루는 호출(ai-engineer 등)에는 `{BACKEND_STACK}`과 무관하게 Python/FastAPI 열의 참조 경로를 전달
+
 ## 공통 설계 원칙
 
 모든 Step에서 `{NPD_PLUGIN_DIR}/resources/guides/design/common-principles.md`를 준수.
@@ -70,20 +76,23 @@ AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
 ## 워크플로우 진행상황
 ### design
 - 진행 모드: {선택값}
-- ORG: {입력값}, ROOT: {입력값} (Phase 0 / Step 1에서 기록)
-- CLOUD: {선택값} (Phase 0 / Step 2에서 기록)
+- BACKEND_STACK: {선택값} (Phase 0 / Step 1에서 기록)
+- ORG: {입력값}, ROOT: {입력값} (Phase 0 / Step 2에서 기록)
+- CLOUD: {선택값} (Phase 0 / Step 3에서 기록)
 - 설계 아키텍처 패턴: {서비스명}→{패턴}, ... (Phase 2 / Step 3-2 완료 후 기록)
 - 마지막 완료 Phase/Step: Phase 1/Step 0
 ```
 
 `{PROJECT_DIR}/AGENTS.md`의 `## 워크플로우 진행상황 > ### design`에 진행상황 정보가 있는 경우 마지막 완료 Step 이후부터 자동 재개. 
 
+- 재개 시 `BACKEND_STACK` 값이 없으면(이전 버전에서 시작한 프로젝트) Phase 0 / Step 1만 다시 질문 후 기록
+
 ## 워크플로우
 
 ### 개요
 
 ```
-Phase 0: 사전 설정·진행 모드 선택 (패키지 네이밍 + Cloud 선택 + 진행 모드)
+Phase 0: 사전 설정·진행 모드 선택 (백엔드 스택 + 패키지 네이밍 + Cloud 선택 + 진행 모드)
    ↓
 Phase 1: 아키텍처 기반 설계 (패턴 선정 + 패턴 리뷰 + 논리 아키텍처)
    ↓
@@ -100,9 +109,25 @@ Phase 4: 완료 보고
 Phase 1 이후 실행 중 사용자 입력이 필요한 항목을 사전에 수집하여,
 **"자동 진행" 선택 후 질문 없이 실행**을 보장합니다.
 
-#### Step 1. 패키지 네이밍 정보 확인
+#### Step 1. 백엔드 기술스택 선택
 
-Java 패키지 네이밍에 필요한 정보를 사용자에게 확인하고 프로젝트 `AGENTS.md`에 기록합니다.
+AI 서비스를 제외한 백엔드 서비스에 적용할 기술스택을 선택합니다.
+
+<!--ASK_USER-->
+{"title":"백엔드 기술스택 선택","questions":[
+  {"question":"백엔드 서비스에 사용할 기술스택을 선택해 주세요.\n(AI Pipeline 등 AI 서비스는 선택과 무관하게 Python/FastAPI로 설계합니다.)","type":"radio","options":["Java/Spring Boot","Python/FastAPI"]}
+]}
+<!--/ASK_USER-->
+
+- 선택된 값을 `{BACKEND_STACK}` 변수에 바인딩하고, `AGENTS.md`의 `### design` 진행상황 섹션에 기록
+- 스택별 참조 표준: `{NPD_PLUGIN_DIR}/resources/guides/design/common-principles.md`의 "백엔드 스택별 참조 표준"
+
+#### Step 2. 패키지 네이밍 정보 확인
+
+시스템 네이밍에 필요한 정보를 사용자에게 확인하고 프로젝트 `AGENTS.md`에 기록합니다.  
+`{BACKEND_STACK}`에 해당하는 ASK_USER 블록 하나만 사용합니다.  
+
+- `{BACKEND_STACK}` = Java/Spring Boot
 
 <!--ASK_USER-->
 {"title":"패키지 네이밍 정보","questions":[
@@ -111,11 +136,22 @@ Java 패키지 네이밍에 필요한 정보를 사용자에게 확인하고 프
 ]}
 <!--/ASK_USER-->
 
+- `{BACKEND_STACK}` = Python/FastAPI
+
+<!--ASK_USER-->
+{"title":"시스템 네이밍 정보","questions":[
+  {"question":"회사/조직명(ORG)을 입력해 주세요.\n컨테이너 이미지·배포 리소스 이름에 사용합니다. 예) unicorn","type":"text"},
+  {"question":"대표 시스템명(ROOT, Root Project명)을 입력해 주세요.\n프로젝트·배포 리소스 이름에 사용합니다. 예) lifesub","type":"text"}
+]}
+<!--/ASK_USER-->
+
 입력된 값을 프로젝트 루트의 `AGENTS.md`의 `### design` 진행상황 섹션에 기록.  
 
 > 이후 모든 설계·개발 가이드에서 `AGENTS.md`의 `{ORG}`, `{ROOT}` 값을 참조합니다.
+> Python 서비스는 Java 패키지명 대신 `{service-name}/app/...` 디렉토리 구조를 사용합니다  
+> (`python-layered-architecture-guide.md` §3).
 
-#### Step 2. Cloud 서비스 선택
+#### Step 3. Cloud 서비스 선택
 
 <!--ASK_USER-->
 {"title":"Cloud 서비스 선택","questions":[
@@ -125,7 +161,7 @@ Java 패키지 네이밍에 필요한 정보를 사용자에게 확인하고 프
 
 선택된 값을 `{CLOUD}` 변수에 바인딩하고, `AGENTS.md`의 `### design` 진행상황 섹션에 기록.
 
-#### Step 3. 진행 모드 선택
+#### Step 4. 진행 모드 선택
 
 <!--ASK_USER-->
 {"title":"진행 모드 선택","questions":[
@@ -185,7 +221,8 @@ Java 패키지 네이밍에 필요한 정보를 사용자에게 확인하고 프
 **2b. 리뷰어 2 — backend-developer (데브-백)**
 
 - 관점: 구현 현실성
-- 검토 항목: 11개 패턴의 실제 구현 난이도, Sprint 0~4 일정의 현실성, 기술 선택(resilience4j, Redis, Spring Scheduler 등)의 팀 역량 부합 여부
+- 검토 항목: 11개 패턴의 실제 구현 난이도, Sprint 0~4 일정의 현실성,  
+  `{BACKEND_STACK}` 기준 기술 선택(서킷브레이커·캐시·스케줄러 등 라이브러리/프레임워크)의 팀 역량 부합 여부
 - 입력: `docs/design/pattern-definition.md`, `docs/plan/design/userstory.md`
 
 **2c. 수행 방식 및 반영 절차**
@@ -229,7 +266,11 @@ Java 패키지 네이밍에 필요한 정보를 사용자에게 확인하고 프
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/design/sequence-outer-design.md`, `{NPD_PLUGIN_DIR}/resources/guides/design/sequence-inner-design.md`
 - **TASK**: 핵심 유저스토리의 외부(서비스 간) 및 내부(서비스 내) 시퀀스 다이어그램을 PlantUML로 작성하고 문법 검사 수행
   - **외부 시퀀스 AI 검토**: 설계 완료 후 ai-engineer가 AI Pipeline 서비스 참여자 포함 여부 및 AI 호출 흐름 표현을 검토
-  - **내부 시퀀스 AI 병렬 설계**: ai-engineer가 AI Pipeline 서비스(Python/FastAPI)의 내부 시퀀스(Router→PromptBuilder→LLMClient→ResponseParser)를 직접 설계. architect와 병렬 수행
+  - **내부 시퀀스 스택 적용**: `{BACKEND_STACK}`이 Python/FastAPI이면 백엔드 서비스의 내부 시퀀스를  
+    Python Layered(DIP) 계층(presentation → application Service → 포트 → infrastructure 어댑터)으로 작성
+  - **내부 시퀀스 AI 병렬 설계**: ai-engineer가 AI Pipeline 서비스(Python/FastAPI)의 내부 시퀀스를  
+    Python Layered(DIP) 계층(Router → AIService → LanguageModelPort 등 포트 → Gateway 어댑터)으로 직접 설계.  
+    architect와 병렬 수행
 - **EXPECTED OUTCOME**: `docs/design/sequence/outer/{플로우명}.puml` (플로우별), `docs/design/sequence/inner/{서비스명}-{시나리오}.puml` (서비스-시나리오별)
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
@@ -246,22 +287,30 @@ Java 패키지 네이밍에 필요한 정보를 사용자에게 확인하고 프
 
 ##### Step 3-1. 패키지 네이밍 정보 확인
 
-> Phase 0 / Step 1에서 패키지 네이밍 정보(ORG, ROOT)를 사전 수집하였습니다.
-> `AGENTS.md`의 `## 프로젝트 네이밍` 섹션에서 값을 참조합니다.
+> Phase 0 / Step 2에서 패키지 네이밍 정보(ORG, ROOT)를 사전 수집하였습니다.  
+> `AGENTS.md`의 `### design` 진행상황 섹션에서 값을 참조합니다.  
+> `{BACKEND_STACK}`이 Python/FastAPI이면 Java 패키지명 대신 `{service-name}/app/...` 디렉토리 구조를 사용합니다.
 
 ##### Step 3-2. 마이크로서비스별 설계 아키텍처 패턴 선택
 
 `docs/design/logical-architecture.md`에서 마이크로서비스 목록을 추출한 뒤, 각 마이크로서비스별로 적용할 설계 아키텍처 패턴을 결정합니다.
 
-- **자동 진행 모드** (Phase 0 / Step 3) → architect 에이전트가 서비스 특성을 분석하여 자율 결정:
+- **`{BACKEND_STACK}` = Python/FastAPI** → 진행 모드와 무관하게 질문 없이 결정:  
+  - AI 서비스를 포함한 모든 마이크로서비스에 `Layered Architecture (DIP)`를 바인딩
+  - 근거: `python-layered-architecture-guide.md`가 Layered + DIP 단일 구조를 팀 표준으로 정의
+  - 3-2a·3-2b를 건너뛰고 3-2c(변수 바인딩 및 상태 기록)만 수행
+- **`{BACKEND_STACK}` = Java/Spring Boot** → 아래 진행 모드별 절차 수행  
+  (AI 서비스는 `Layered Architecture (DIP)`로 고정 바인딩)
+- **자동 진행 모드** (Phase 0 / Step 4) → architect 에이전트가 서비스 특성을 분석하여 자율 결정:  
   - 단순 CRUD 중심 서비스 → Layered Architecture
   - 복잡한 도메인 로직·외부 연동이 많은 서비스 → Clean Architecture
   - 판단 근거를 `docs/design/class/architecture-pattern-rationale.md`에 서비스별로 기록
-- **단계별 승인 모드** (Phase 0 / Step 3) → 사용자에게 선택 요청:
+- **단계별 승인 모드** (Phase 0 / Step 4) → 사용자에게 선택 요청:
 
 **3-2a. 마이크로서비스 목록 파악**
 
-`docs/design/logical-architecture.md`를 읽어 마이크로서비스 목록을 파악 (AI Pipeline 등 AI 서비스는 제외 — AI 서비스는 Python/FastAPI 고유 아키텍처를 따르므로 Layered/Clean 선택 불필요).
+`docs/design/logical-architecture.md`를 읽어 마이크로서비스 목록을 파악  
+(AI Pipeline 등 AI 서비스는 제외 — AI 서비스는 Python Layered(DIP)로 고정되므로 Layered/Clean 선택 불필요).
 
 **3-2b. 서비스별 패턴 질문**
 
@@ -286,9 +335,14 @@ Java 패키지 네이밍에 필요한 정보를 사용자에게 확인하고 프
 ##### Step 3-3. 클래스 설계 수행
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/design/class-design.md`
+  - 스택별 참조 표준(패키지 구조·샘플·주석): `common-principles.md`의 "백엔드 스택별 참조 표준" 중 `{BACKEND_STACK}` 열
+  - Python 서비스: `{NPD_PLUGIN_DIR}/resources/references/python-layered-architecture-guide.md`,  
+    `{NPD_PLUGIN_DIR}/resources/references/python-comment-guide.md`,  
+    `{NPD_PLUGIN_DIR}/resources/samples/sample-클래스설계서-python.puml`
 - **TASK**: **{설계 아키텍처 패턴}** 기반으로 공통 컴포넌트 순차 설계 → 서비스별 병렬 클래스 다이어그램 설계(상세+요약) → 통합 검증 3단계로 수행하고 PlantUML 문법 검사 실행
   - **Phase 0 접점 계약**: 병렬 작업 시작 전 architect와 ai-engineer가 서비스 간 인터페이스를 합의
-  - **AI 클래스 병렬 설계**: ai-engineer가 AI Pipeline 서비스(Python/FastAPI)의 클래스를 직접 설계. architect와 병렬 수행
+  - **AI 클래스 병렬 설계**: ai-engineer가 AI Pipeline 서비스의 클래스를 Python Layered(DIP) 구조로 직접 설계.  
+    architect와 병렬 수행
 - **EXPECTED OUTCOME**: `docs/design/class/common-base.puml`, `docs/design/class/{service-name}.puml`, `docs/design/class/{service-name}-simple.puml`, `docs/design/class/package-structure.md`
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
@@ -308,7 +362,7 @@ Java 패키지 네이밍에 필요한 정보를 사용자에게 확인하고 프
 
 ##### Step 1-1. Cloud 서비스 확인
 
-> Phase 0 / Step 2에서 Cloud 서비스를 사전 선택하였습니다.
+> Phase 0 / Step 3에서 Cloud 서비스를 사전 선택하였습니다.  
 > `AGENTS.md`의 `### design` 진행상황 섹션에서 `{CLOUD}` 값을 참조합니다.
 
 ##### Step 1-2. HighLevel 아키텍처 정의 수행
@@ -316,7 +370,8 @@ Java 패키지 네이밍에 필요한 정보를 사용자에게 확인하고 프
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/design/architecture-highlevel.md`
 - **TASK**: 전체 설계 산출물을 종합하여 Executive Summary부터 ADR까지 HighLevel 아키텍처 정의서 작성. Cloud 환경은 **{CLOUD}** 기준으로 설계
   - **멀티 리뷰**: architect 작성 완료 후 아래 리뷰어가 병렬로 담당 섹션을 검토
-    - **backend-developer**: 6장(개발 아키텍처 — 백엔드 기술스택, 아키텍처 패턴, 개발 가이드라인), 8장(기술 스택)
+    - **backend-developer**: 6장(개발 아키텍처 — 백엔드 기술스택, 아키텍처 패턴, 개발 가이드라인), 8장(기술 스택).  
+      `{BACKEND_STACK}` 기준으로 검토
     - **frontend-developer**: 6장(프론트엔드 기술스택, 개발 가이드라인), 8장(기술 스택)
     - **devops-engineer**: 7장(물리 아키텍처), 10장(DevOps — CI/CD, 컨테이너 오케스트레이션)
     - **qa-engineer**: 12장(품질 속성 구현 전략)
@@ -383,6 +438,8 @@ Java 패키지 네이밍에 필요한 정보를 사용자에게 확인하고 프
 | # | 규칙 |
 |---|------|
 | 1 | `<!--ASK_USER-->` 발견 시 AskUserQuestion 도구를 호출할 것 (텍스트 출력 금지) |
+| 2 | Python 적용 대상(Python 백엔드·모든 AI 서비스)에 Java 전용 참조를 사용하지 말 것 (`common-principles.md`) |
+| 3 | 서브 에이전트 호출 프롬프트에 `{BACKEND_STACK}`과 해당 스택의 참조 표준 경로를 포함할 것 |
 
 ## 완료 조건
 
@@ -398,6 +455,8 @@ Java 패키지 네이밍에 필요한 정보를 사용자에게 확인하고 프
 3. swagger-cli validate 통과 확인 (API YAML)
 4. 이전 워크플로우(`/npd:plan`) 산출물과의 일관성 확인
 5. 설계 산출물 간 상호 일관성 확인 (유저스토리 ID 추적, API-시퀀스-클래스 일치)
+6. Python 서비스 클래스 설계가 `class-design.md`의 Python 품질 기준  
+   (`python-layered-architecture-guide.md` §7 설계 수준 항목)을 통과함
 
 ## 상태 정리
 

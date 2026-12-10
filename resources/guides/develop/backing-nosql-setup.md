@@ -31,6 +31,7 @@ MongoDB 사용 시 docker-compose 구성 방법을 제공한다.
 | `MONGO_USER` | `{ROOT}` |
 | `MONGO_PASSWORD` | `P@ssw0rd$` |
 
+<!-- IF BACKEND_STACK == JAVA -->
 ### application.yml (Spring Boot) MongoDB 설정
 
 | 설정 항목 | MongoDB |
@@ -38,6 +39,20 @@ MongoDB 사용 시 docker-compose 구성 방법을 제공한다.
 | **Connection URI** | `mongodb://${MONGO_USER}:${MONGO_PASSWORD}@${MONGO_HOST}:${MONGO_PORT}/${DB_NAME}?authSource=admin` |
 | **Spring Boot 의존성** | `implementation 'org.springframework.boot:spring-boot-starter-data-mongodb'` |
 | **application.yml 키** | `spring.data.mongodb.uri` |
+<!-- ELIF BACKEND_STACK == PYTHON -->
+### Python 서비스 MongoDB 연결 설정
+
+| 설정 항목 | MongoDB |
+|-----------|---------|
+| **연결 환경변수** | `MONGO_HOST`, `MONGO_PORT`, `MONGO_USER`, `MONGO_PASSWORD`, `DB_NAME` |
+| **Connection URI** | `mongodb://{MONGO_USER}:{MONGO_PASSWORD}@{MONGO_HOST}:{MONGO_PORT}/{DB_NAME}?authSource=admin` |
+| **환경변수 로딩** | `app/infrastructure/settings.py` (pydantic-settings) |
+| **클라이언트 위치** | `app/infrastructure/mongo_{대상}_repository.py` (application 포트 구현 어댑터) |
+| **의존성** | Python MongoDB 클라이언트(동기/비동기), 패키지·버전은 구현 시 공식 문서로 확인 |
+
+> MongoDB 클라이언트 import는 infrastructure 계층에만 허용(python-layered-architecture-guide §7.1).  
+> 비밀번호 특수문자는 URI 조립 시 URL 인코딩 필요.
+<!-- ENDIF -->
 
 ---
 
@@ -140,7 +155,11 @@ docker compose exec mongo mongosh -u ${MONGO_USER} -p ${MONGO_PASSWORD} --authen
 하나의 docker-compose.yml에 PostgreSQL + MongoDB를 함께 구성하는 경우:
 
 - PostgreSQL은 RDB 서비스용, MongoDB는 NoSQL 서비스용으로 역할을 분리한다.
+<!-- IF BACKEND_STACK == JAVA -->
 - 각 서비스의 application.yml에서 사용하는 DB 종류에 맞는 설정을 적용한다.
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- 각 서비스의 `app/infrastructure/settings.py`·어댑터에서 사용하는 DB 종류에 맞는 연결 설정 적용
+<!-- ENDIF -->
 - `.env`에 PostgreSQL 변수(DB_*)와 MongoDB 변수(MONGO_*)를 모두 포함한다.
 - volumes에 `postgres-data:`와 `mongo-data:`를 모두 선언한다.
 

@@ -28,6 +28,9 @@
 - 공통 스키마는 각 서비스에서 필요에 따라 직접 정의
 - 서비스 간 의존성을 최소화하여 독립 배포 가능
 - 중복되는 스키마가 많아질 경우에만 공통 파일 도입 검토
+- Python 서비스(`{BACKEND_STACK}`=Python/FastAPI인 백엔드 서비스, AI 서비스)의 요청·응답 스키마명은  
+  클래스 설계의 `application/models.py` DTO(pydantic)명과 일치시킴  
+  스키마 `description`은 구현 시 pydantic `Field(description=...)`로 이어짐(`python-comment-guide.md` §4.4)
 
 ### AI Pipeline API 설계 원칙
 

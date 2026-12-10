@@ -17,6 +17,7 @@
 ## 방법론
 
 ### 시스템명과 서비스명 확인
+<!-- IF BACKEND_STACK == JAVA -->
 settings.gradle에서 확인.
 - 시스템명: rootProject.name
 - 서비스명: include 'common'하위의 include문 뒤의 값임
@@ -31,6 +32,19 @@ include 'location-service'
 include 'ai-service'
 include 'trip-service'
 ```
+<!-- ELIF BACKEND_STACK == PYTHON -->
+AGENTS.md와 Python 실행 구성(`.run/*.run.xml`)에서 확인.
+- 시스템명: AGENTS.md의 `ROOT` 값 (docker-compose 네트워크명 `{ROOT}_default`에 사용)
+- 서비스명: 프로젝트 루트 하위 디렉토리 중 `{서비스명}/.run/{서비스명}.run.xml`이 있고  
+  `type="PythonConfigurationType"`인 디렉토리명
+- AI 서비스는 실행 구성이 없어 자동 제외됨 (`run-container-ai.md`에서 실행)
+- 실행 구성을 찾지 못하면 `docs/develop/dev-plan.md`의 서비스 목록으로 보완
+
+확인 명령 (프로젝트 루트에서 실행)
+```bash
+grep -l 'type="PythonConfigurationType"' */.run/*.run.xml | cut -d/ -f1
+```
+<!-- ENDIF -->
 
 ### VM 원격 실행
 이 가이드의 모든 명령은 VM에 SSH 접속하여 실행한다.
@@ -108,6 +122,7 @@ gcloud auth configure-docker ${GCR_REGION}-docker.pkg.dev
 
 ### 컨테이너 실행
 
+<!-- IF BACKEND_STACK == JAVA -->
 > `settings.gradle`의 `include` 목록에서 `common`을 제외한 각 서비스마다 아래 절차를 반복하여 `docker run` 명령을 실행한다.
 
 - 환경변수 확인
@@ -125,6 +140,44 @@ gcloud auth configure-docker ${GCR_REGION}-docker.pkg.dev
             <entry key="SERVER_PORT" value="8084" />
             <entry key="DB_HOST" value="20.249.137.175" />
   ```
+<!-- ELIF BACKEND_STACK == PYTHON -->
+> "시스템명과 서비스명 확인"에서 찾은 각 서비스마다 아래 절차를 반복하여 `docker run` 명령을 실행함.
+
+- 환경변수 확인
+
+  `{서비스명}/.run/{서비스명}.run.xml`을 읽어 각 서비스의 환경변수를 찾음.  
+  `<envs>` 하위 각 `<env>`의 `name`과 `value`가 환경변수임.  
+  `PYTHONUNBUFFERED`를 포함한 전체 항목을 그대로 `-e`로 전달함. `<option>` 등 `<envs>` 밖의 항목은 제외.
+
+  예제) PYTHONUNBUFFERED=1, SERVER_PORT=8081, DB_HOST=localhost, DB_PORT=5432가 환경변수임
+  ```xml
+  <component name="ProjectRunConfigurationManager">
+    <configuration default="false" name="user-service" type="PythonConfigurationType" factoryName="Python">
+      <option name="PARENT_ENVS" value="true" />
+      <envs>
+        <env name="PYTHONUNBUFFERED" value="1" />
+        <env name="SERVER_PORT" value="8081" />
+        <env name="DB_HOST" value="localhost" />
+        <env name="DB_PORT" value="5432" />
+      </envs>
+  ```
+
+- DB 마이그레이션 (DB 사용 서비스만)
+
+  `{서비스명}/alembic.ini`가 있는 서비스는 컨테이너 실행 전에 같은 이미지로 마이그레이션을 1회 실행함.  
+  네트워크와 환경변수는 아래 `docker run` 명령과 동일하게 지정함 (백킹서비스 호스트 서비스명 치환 포함).
+  ```
+  IMAGE={build-image.md에서 확인한 이미지 fullname}
+
+  docker pull ${IMAGE}
+  docker run --rm --network {ROOT}_default \
+  -e {환경변수 KEY}={환경변수 VALUE} \
+  ${IMAGE} python -m alembic upgrade head
+  ```
+  - 종료 코드 0과 `Running upgrade` 로그(또는 이미 최신이면 로그 없음) 확인
+  - 실패하면 컨테이너 실행으로 넘어가지 않고 `DB_HOST`·DB 기동 상태부터 확인
+  - `alembic upgrade head`는 이미 최신 버전이면 변경 없이 종료되므로 재배포 시 다시 실행해도 안전
+<!-- ENDIF -->
 
 - 아래 명령으로 컨테이너를 실행한다.
   - shell 파일을 만들지 말고 command로 수행.
@@ -154,10 +207,22 @@ gcloud auth configure-docker ${GCR_REGION}-docker.pkg.dev
 docker ps | grep {서비스명}
 ```
 
+<!-- IF BACKEND_STACK == PYTHON -->
+아래 명령으로 각 서비스의 헬스체크를 확인함. `/actuator/health`는 없으므로 `/health`를 사용함.
+```
+curl -s http://localhost:{SERVER_PORT}/health
+# 기대 응답: {"status":"UP"}
+
+docker inspect --format '{{.State.Health.Status}}' {서비스명}
+# 기대 값: healthy (HEALTHCHECK start-period 15초 경과 후)
+```
+<!-- ENDIF -->
+
 ## 출력 형식
 
 `docs/deploy/run-container-back.md` 결과 보고서 템플릿:
 
+<!-- IF BACKEND_STACK == JAVA -->
 ```markdown
 # 백엔드 컨테이너 실행 결과서
 
@@ -186,10 +251,55 @@ ssh {VM.HOST}
 {실제 실행에 사용한 docker run 명령 기록}
 ```
 ```
+<!-- ELIF BACKEND_STACK == PYTHON -->
+````markdown
+# 백엔드 컨테이너 실행 결과서
+
+## 구성 환경
+- 환경: docker run (VM 컨테이너 배포)
+- 백엔드 스택: Python/FastAPI
+- VM: {VM.HOST} ({VM.IP})
+- 실행 일시: YYYY-MM-DD
+
+## VM 접속 방법
+```
+ssh {VM.HOST}
+```
+
+## DB 마이그레이션
+
+| 서비스명 | 명령 | 결과 |
+|---------|------|------|
+| {서비스명} | `python -m alembic upgrade head` | 성공 (종료 코드 0) / 해당 없음 (DB 미사용) |
+
+## 실행된 컨테이너
+
+| 서비스명 | 이미지 | 포트 매핑 | 네트워크 | 상태 |
+|---------|--------|----------|---------|------|
+| {서비스명} | {이미지 fullname} | {SERVER_PORT}:{SERVER_PORT} | {ROOT}_default | Running |
+
+## Health Check 결과
+- [ ] `docker ps | grep {서비스명}` 확인: 컨테이너 실행 중
+- [ ] 각 서비스 API 응답 확인 (`curl http://localhost:{SERVER_PORT}/health` → `{"status":"UP"}`)
+- [ ] `docker inspect --format '{{.State.Health.Status}}' {서비스명}` 확인: `healthy`
+
+## 실행 명령어
+```bash
+{실제 실행에 사용한 마이그레이션 명령과 docker run 명령 기록}
+```
+````
+<!-- ENDIF -->
 
 ## 품질 기준
 - [ ] `docker ps`로 모든 서비스 컨테이너가 `Up` 상태
+<!-- IF BACKEND_STACK == JAVA -->
 - [ ] 각 서비스 `/actuator/health` 정상 응답
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- [ ] DB 사용 서비스의 마이그레이션(`python -m alembic upgrade head`)이 종료 코드 0으로 완료됨
+- [ ] 각 서비스 `/health`가 `{"status":"UP"}` 응답
+- [ ] 각 컨테이너의 HEALTHCHECK 상태가 `healthy`
+- [ ] `.run.xml`의 `<envs>` 전체 항목이 `-e`로 전달됨
+<!-- ENDIF -->
 - [ ] `docs/deploy/run-container-back.md`가 작성됨
 
 ## 주의사항
@@ -197,6 +307,9 @@ ssh {VM.HOST}
 - 백킹서비스가 먼저 기동되어 있어야 한다 (Step 3-0 참조)
 - shell 파일을 만들지 말고 command로 수행
 - CORS 설정 환경변수에 프론트엔드 VM 주소(`http://{VM.IP}:{FRONTEND_PORT}`) 반드시 추가
+<!-- IF BACKEND_STACK == PYTHON -->
+- DB 사용 서비스는 `docker run` 전에 마이그레이션을 먼저 실행 (테이블은 JPA가 아닌 Alembic이 생성)
+<!-- ENDIF -->
 
 ## 트러블슈팅
 
@@ -210,3 +323,7 @@ ssh {VM.HOST}
 | 레지스트리 인증 실패 | 토큰 만료 또는 잘못된 인증 정보 | "컨테이너 레지스트리 로그인" 섹션 재수행 |
 | DB 접속 실패 | DB_HOST가 localhost 또는 VM IP | docker-compose 서비스명으로 치환 (예: `DB_HOST=postgres`) |
 | CORS 에러 (브라우저) | ALLOWED_ORIGINS 미설정 | `http://{VM.IP}:{FRONTEND_PORT}` 추가 확인 |
+| (Python) 마이그레이션 DB 접속 실패 | DB 미기동 또는 `DB_HOST` 서비스명 미치환 | 백킹서비스 기동 확인, `DB_HOST`를 docker-compose 서비스명으로 치환 |
+| (Python) `No config file 'alembic.ini' found` | DB 미사용 서비스에 마이그레이션 실행 | `{서비스명}/alembic.ini`가 있는 서비스만 마이그레이션 실행 |
+| (Python) HEALTHCHECK `unhealthy` | 앱 기동 실패 (환경변수 누락·설정 오류) | `docker logs {서비스명}`으로 에러 확인 |
+| (Python) `curl .../health` 연결 거부 | `-p` 포트와 `-e SERVER_PORT` 값 불일치 | 두 값을 같은 포트로 지정 |

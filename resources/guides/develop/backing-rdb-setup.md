@@ -37,6 +37,7 @@ PostgreSQL 외 RDB(MySQL, MariaDB) 선택 시 docker-compose 구성 차이점을
 > MySQL/MariaDB는 Root 계정과 일반 사용자 계정이 분리된다.
 > `DB_ROOT_PASSWORD`는 Root 비밀번호, `DB_USER`/`DB_PASSWORD`는 애플리케이션용 일반 사용자이다.
 
+<!-- IF BACKEND_STACK == JAVA -->
 ### application.yml (Spring Boot) JDBC 설정 비교
 
 > **주의**: `java-config-manifest-standard.md`의 DB 설정 예제는 PostgreSQL 기준이다 (`driver-class-name: org.postgresql.Driver` 하드코딩).
@@ -48,6 +49,22 @@ PostgreSQL 외 RDB(MySQL, MariaDB) 선택 시 docker-compose 구성 차이점을
 | **Driver 클래스** | `org.postgresql.Driver` | `com.mysql.cj.jdbc.Driver` | `org.mariadb.jdbc.Driver` |
 | **Hibernate Dialect** | `PostgreSQLDialect` | `MySQLDialect` | `MariaDBDialect` |
 | **Gradle 의존성** | `runtimeOnly 'org.postgresql:postgresql'` | `runtimeOnly 'com.mysql:mysql-connector-j'` | `runtimeOnly 'org.mariadb.jdbc:mariadb-java-client'` |
+<!-- ELIF BACKEND_STACK == PYTHON -->
+### SQLAlchemy 연결 설정 비교 (Python/FastAPI)
+
+> 연결 URL은 `app/infrastructure/settings.py`에서 환경변수로 조립하고 `app/infrastructure/database.py`에서 사용함.  
+> MySQL/MariaDB 사용 시 아래 표의 URL 스킴과 드라이버 패키지로 교체함.
+
+| 제품 | URL 스킴 | 드라이버 패키지 (`pyproject.toml`) |
+|------|---------|-----------------------------------|
+| PostgreSQL | `postgresql+psycopg://` | `psycopg` |
+| MySQL | `mysql+pymysql://` (또는 `mysql+mysqldb://`) | `PyMySQL` (또는 `mysqlclient`) |
+| MariaDB | `mysql+pymysql://` (또는 `mysql+mysqldb://`) | `PyMySQL` (또는 `mysqlclient`) |
+
+- URL 형식: `{스킴}{DB_USERNAME}:{DB_PASSWORD}@{DB_HOST}:{DB_PORT}/{DB_NAME}`
+- 비밀번호에 특수문자(`@`, `$` 등)가 있으면 URL 인코딩 필요(SQLAlchemy `URL.create()` 사용 권장)
+- 드라이버 버전·MariaDB 전용 방언 사용 여부는 구현 시 공식 문서로 확인
+<!-- ENDIF -->
 
 ---
 
@@ -207,6 +224,10 @@ DB_HOST=localhost
 ## 주의사항
 
 - **자격 증명 통일 규칙**: DB_USER는 AGENTS.md의 `{ROOT}` 값, DB_PASSWORD/DB_ROOT_PASSWORD는 `P@ssw0rd$`로 통일한다.
+<!-- IF BACKEND_STACK == JAVA -->
 - **테이블 생성 금지**: 데이터베이스(스키마)만 생성한다. 테이블은 JPA `ddl-auto=update` 또는 Flyway/Liquibase로 자동 생성된다.
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- **테이블 생성 금지**: 데이터베이스(스키마)만 생성. 테이블은 서비스별 Alembic 마이그레이션(`alembic upgrade head`)으로 생성
+<!-- ENDIF -->
 - **포트 충돌 방지**: MySQL/MariaDB 기본 포트(3306)가 로컬에서 이미 사용 중인 경우 `.env`에서 변경한다.
 - **MySQL/MariaDB 문자셋**: 기본 문자셋이 `utf8mb4`인지 확인한다 (MySQL 8.0+, MariaDB 10.3+ 기본값).

@@ -9,7 +9,7 @@
 
 | 산출물 | 파일 경로 | 활용 방법 |
 |--------|----------|----------|
-| 프로토타입 | `docs/plan/design/uiux/prototype/` | 화면 구조(HTML), 스타일(CSS), 인터랙션(JS), API 연동 포인트 |
+| 프로토타입 | `{PROTOTYPE_DIR}/` (dev-plan.md에 기록된 최종본 디렉토리, 하위 모든 파일) | 화면 구조(HTML), 스타일(CSS), 인터랙션(JS), API 연동 포인트 |
 | 종합 개발 계획서 | `docs/develop/dev-plan.md` | 기술스택(섹션 10-5), 서비스 목록(섹션 1) |
 | API 설계서 | `docs/design/api/*.yaml` | API 클라이언트 서비스 레이어, Prism Mock 설정 |
 

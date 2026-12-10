@@ -45,8 +45,20 @@ AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
 | 백엔드 계약 | `docs/design/api/*.yaml` | 이미 존재 (변환 불요) | API 엔드포인트·스키마 정의 |
 | DB 계약 | `docs/design/database/*.md` | 이미 존재 (변환 불요) | 테이블·인덱스·관계 정의 |
 | 패키지 구조 | `docs/design/class/package-structure.md` | 이미 존재 (변환 불요) | 서비스별 패키지 레이아웃 |
-| 프론트엔드 계약 | `docs/plan/.../prototype/*.html+css` | 이미 존재 (변환 불요) | UI 레이아웃·스타일 정의 |
+| 프론트엔드 계약 | `{PROTOTYPE_DIR}/` (하위 모든 파일) | 이미 존재 (변환 불요) | 화면 구조·스타일·인터랙션·리소스 정의 |
 | 행위 계약 | `test/design-contract/*.spec.ts` | 시퀀스 설계서에서 변환 | alt/else 분기 → it() 테스트 케이스 (참고 자료, 실행 불요) |
+
+> **프로토타입 디렉토리(`{PROTOTYPE_DIR}`) 선택 규칙**:
+> - 기본 경로는 `docs/plan/design/uiux/prototype`. 프로토타입을 여러 번 만든 경우
+>   `docs/plan/design/uiux/prototype`으로 시작하는 디렉토리가 여러 개 존재 가능
+>   (예: `prototype`, `prototype-v2`, `prototype_final`)
+> - 여러 개인 경우 **최종본 1개만 선택**하며 판단 순서는 다음과 같음
+>   1. 이름에 `final`·`최종`이 포함된 디렉토리
+>   2. 버전·차수 표기(`v2`, `-2`, `_3` 등)가 가장 큰 디렉토리
+>   3. 하위 파일의 최종 수정 시각이 가장 최근인 디렉토리
+>   4. 위 기준으로도 판단이 불가하면 사용자에게 확인
+> - 파일 유형(HTML·CSS·JS·이미지 등)을 한정하지 않고 선택한 디렉토리 **하위의 모든 파일**을 참조
+> - Phase 1 / Step 1에서 선택한 경로를 `docs/develop/dev-plan.md`에 기록하고, 이후 모든 Step은 이 경로를 사용
 
 > **원칙**: **Phase 1 / Step 1 (AI 개발 키트 컴파일) 이후의 에이전트**는 `docs/design/sequence/`, `docs/design/class/*.puml` 등 원본 설계 문서를 직접 읽지 않는다.
 > 필요한 정보는 모두 AI 개발 키트에 포함되어 있다. 원본이 필요한 경우는 키트에 누락이 있는 것이므로 Phase 1 / Step 1을 보완한다.
@@ -80,17 +92,22 @@ AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
 
 ## 공통 참조 리소스
 
-모든 Step에서 아래 표준을 준수:
+모든 Step에서 아래 표준을 준수. 백엔드 표준은 `BACKEND_STACK` 값에 따라 선택함.
 
-- **개발주석표준**: `{NPD_PLUGIN_DIR}/resources/references/standard_comment.md`
-- **테스트코드표준**: `{NPD_PLUGIN_DIR}/resources/references/standard_testcode.md`
-- **패키지구조표준**: `{NPD_PLUGIN_DIR}/resources/references/standard_package_structure.md`
+| 표준 | JAVA | PYTHON (AI 서비스는 스택과 무관하게 이 열 적용) |
+|------|------|------|
+| 개발주석표준 | `standard_comment.md` | `python-comment-guide.md` |
+| 패키지구조·아키텍처 | `standard_package_structure.md` | `python-layered-architecture-guide.md` |
+| 테스트코드표준 | `standard_testcode.md` | 좌동 + python-layered-architecture-guide §5.8 |
+
+- 위 파일은 모두 `{NPD_PLUGIN_DIR}/resources/references/` 하위
 - **병렬 처리 전략**: `{NPD_PLUGIN_DIR}/resources/guides/design/common-principles.md`
+- **스택 컨텍스트 전달**: 백엔드 관련 서브 에이전트 호출 프롬프트에 `BACKEND_STACK` 값과 해당 열의 표준 경로를 명시
 
 ## 가이드 문서 조건 분기 프로토콜
 
 가이드 문서(.md) 내 `<!-- IF VAR == VALUE -->` 조건 지시문 처리. 지원 변수
-(PLATFORM, FRONTEND_PORT, MOCK, TEST_MODE)는 `AGENTS.md > ### develop > 지원 변수`
+(BACKEND_STACK, PLATFORM, FRONTEND_PORT, MOCK, TEST_MODE)는 `AGENTS.md > ### develop > 지원 변수`
 에 저장·조회한다.
 상세: `{NPD_PLUGIN_DIR}/resources/guides/develop/conditional-branching-protocol.md` ← **필수 로드**
 
@@ -105,14 +122,14 @@ AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
 - 개발 범위: {선택된 Phase 목록} (Phase 0 / Step 1에서 기록)
 - 마지막 완료 Phase/Step: Phase 1/Step 0
 - 지원 변수:
+  - BACKEND_STACK: {JAVA|PYTHON} (Phase 0 시작 시 결정)
   - PLATFORM: {REACT|VUE|FLUTTER} (Phase 1 / Step 4 시작 시 결정)
   - FRONTEND_PORT: {3000} (PLATFORM 결정 직후)
   - MOCK: {SINGLE} (Phase 1 / Step 3 완료 후)
   - TEST_MODE: {AUTO|MANUAL} (Phase 0 / Step 5)
 - 기술스택:
-  - Java: {버전}
-  - Spring Boot: {버전}
-  - 빌드 도구: {Gradle/Maven}
+  - (JAVA) Java: {버전}, Spring Boot: {버전}, 빌드 도구: {Gradle/Maven}
+  - (PYTHON) 백엔드 Python: {버전}, 웹 프레임워크: FastAPI, ORM: {SQLAlchemy}, 패키지 도구: {poetry/pip}
   - Node.js: {버전}
   - 프론트엔드: {React/Vue/Flutter}
   - Python: {버전}
@@ -143,10 +160,16 @@ Phase 5: 개발 완료
 
 ### Phase 0: 사전 설정·진행 모드 선택
 
+- **PRE-ACTION (백엔드 스택 결정)**: Step 1 전에 `BACKEND_STACK` 결정
+  - `AGENTS.md > ### develop > 지원 변수 > BACKEND_STACK` 값이 있으면 그대로 사용
+  - 없으면 `AGENTS.md > ### design > BACKEND_STACK`에서 읽어 변환  
+    (`Java/Spring Boot` → `JAVA`, `Python/FastAPI` → `PYTHON`)
+  - 둘 다 없으면 `conditional-branching-protocol.md`의 "백엔드 스택 판별" 절차로 결정(판별 불가 시 질문)
+  - 결정값을 `### develop > 지원 변수 > BACKEND_STACK`에 기록
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/phase0-presetup.md` ← **필수 로드**
 - **TASK**: 위 GUIDE의 6개 Step 절차에 따라 사용자 입력을 사전 수집
 - **EXPECTED OUTCOME**:
-  - `AGENTS.md > ### develop` 섹션에 진행 모드·개발 범위·지원 변수(TEST_MODE) 기록
+  - `AGENTS.md > ### develop` 섹션에 진행 모드·개발 범위·지원 변수(BACKEND_STACK, TEST_MODE) 기록
   - `{PROJECT_DIR}/.env`에 크리덴셜 (또는 `.env.example`에 키 등록)
 
 #### Step 1. 개발 범위 결정
@@ -206,15 +229,24 @@ Step 1은 두 단계로 구성된다:
 > - `docs/design/api/*.yaml` (백엔드 계약)
 > - `docs/design/database/*-schema.psql` 또는 `docs/design/database/*.md` (DB 계약)
 > - `docs/design/class/package-structure.md` (패키지 구조)
-> - `docs/plan/.../prototype/*.html+css` (프론트엔드 계약)
+> - `{PROTOTYPE_DIR}/` 하위 모든 파일 (프론트엔드 계약, 최종본 디렉토리 — 'AI 개발 키트'의 선택 규칙 참조)
 > - `test/design-contract/*.spec.ts` (행위 계약 참고 자료)
 
 #### Step 2. 백엔드 환경 구성 → Agent: backend-developer
 
-- **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/backend-env-setup.md`
-- **TASK**: Gradle Wrapper 생성 + 멀티모듈 build.gradle 구성 + 공통 모듈 개발
-- **EXPECTED OUTCOME**: `gradlew`, `gradlew.bat`, `gradle/wrapper/`, `settings.gradle`, `build.gradle`(루트), `{service-name}/build.gradle`(서비스별), `{service-name}/src/main/resources/application.yml`(서비스별), `common/src/main/java/.../common/`
-- **주의**: application.yml의 환경변수는 placeholder만 작성 (환경변수 키는 Step 3의 `.env.example` 템플릿에 정의되며, 실제 값은 `{PROJECT_DIR}/.env`에서 통일)
+- **GUIDE** (`BACKEND_STACK`별 선택):
+  - JAVA: `{NPD_PLUGIN_DIR}/resources/guides/develop/backend-env-setup.md`
+  - PYTHON: `{NPD_PLUGIN_DIR}/resources/guides/develop/backend-env-setup-python.md`
+- **TASK**:
+  - JAVA: Gradle Wrapper 생성 + 멀티모듈 build.gradle 구성 + 공통 모듈 개발
+  - PYTHON: 서비스별 독립 프로젝트(pyproject.toml + `.venv`) + `app/` 계층 골격 + `bootstrap.py` + `/health`  
+    (공통 모듈 없음)
+- **EXPECTED OUTCOME**:
+  - JAVA: `gradlew`, `gradlew.bat`, `gradle/wrapper/`, `settings.gradle`, `build.gradle`(루트), `{service-name}/build.gradle`(서비스별), `{service-name}/src/main/resources/application.yml`(서비스별), `common/src/main/java/.../common/`
+  - PYTHON (서비스별 `{service-name}/` 하위): `pyproject.toml`, `app/{domain,application,infrastructure,presentation}/`,  
+    `app/bootstrap.py`, `app/infrastructure/settings.py`, `run_api.py`, `tests/`
+- **주의**: 설정 파일(application.yml 또는 `settings.py`)의 환경변수는 placeholder만 작성  
+  (환경변수 키는 Step 3의 `.env.example` 템플릿에 정의되며, 실제 값은 `{PROJECT_DIR}/.env`에서 통일)
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 #### Step 3. 백킹서비스 + Mock 서버 로컬 구성 → Agent: backend-developer
@@ -242,8 +274,10 @@ Step 1은 두 단계로 구성된다:
 #### Step 5. AI 서비스 프로젝트 초기화 → Agent: ai-engineer
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/ai-service-env-setup.md`
-- **TASK**: Python/FastAPI 프로젝트 생성 → 의존성 설치 → 기본 구조 설정 → docker-compose ai 프로파일에 등록
-- **EXPECTED OUTCOME**: `ai-service/` 프로젝트 골격, uvicorn 실행 확인
+- **TASK**: Python/FastAPI 프로젝트 생성 → 의존성 설치 → Layered Architecture (DIP) 골격 구성  
+  → docker-compose ai 프로파일에 등록
+- **EXPECTED OUTCOME**: `{ai-service-name}/` 하위 `app/{domain,application,infrastructure,presentation}/`,  
+  `app/bootstrap.py`, `run_api.py`, `Dockerfile`, uvicorn 실행 확인
 - **SKIP 조건**: Phase 1 / Step 1에서 AI SKIP으로 결정된 경우 건너뜀
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
@@ -251,9 +285,11 @@ Step 1은 두 단계로 구성된다:
 
 #### Step 6. 실행 프로파일 작성 → Agent: backend-developer
 
-- **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/run-profile.md`
-- **TASK**: 백킹서비스 연결 정보(Phase 1 / Step 3) + application.yml(Phase 1 / Step 2) 기반 실행 프로파일 작성
-- **EXPECTED OUTCOME**: `{service-name}/.run/{service-name}.run.xml` (서비스별)
+- **GUIDE** (`BACKEND_STACK`별 선택):
+  - JAVA: `{NPD_PLUGIN_DIR}/resources/guides/develop/run-profile.md` (Gradle 실행 구성)
+  - PYTHON: `{NPD_PLUGIN_DIR}/resources/guides/develop/run-profile-python.md` (Python 실행 구성)
+- **TASK**: 백킹서비스 연결 정보(Phase 1 / Step 3) + 설정 파일(Phase 1 / Step 2) 기반 실행 프로파일 작성
+- **EXPECTED OUTCOME**: `{service-name}/.run/{service-name}.run.xml` (서비스별, `run-backend.py`가 두 형식 모두 실행)
 - **선행 조건**: Phase 1 / Step 2, Step 3 완료 필수 (Phase 2 진입 전 게이트)
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
@@ -265,7 +301,9 @@ Step 1은 두 단계로 구성된다:
 
 > **참고**: Phase 0 / Step 2에서 OAuth2 크리덴셜을 사전 수집하였다. '나중에 설정'을 선택한 경우: 본 Step 에이전트에 "OAuth2 크리덴셜 미설정, 코드 구현만 진행하고 통합 테스트는 생략" 지시를 포함한다. Phase 3 진입 전에 `{PROJECT_DIR}/.env` 파일에서 다시 확인한다.
 
-- **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/backend-api-dev.md`
+- **GUIDE** (`BACKEND_STACK`별 선택):
+  - JAVA: `{NPD_PLUGIN_DIR}/resources/guides/develop/backend-api-dev.md`
+  - PYTHON: `{NPD_PLUGIN_DIR}/resources/guides/develop/backend-api-dev-python.md`
 - **INPUT**:
   - `docs/develop/dev-plan.md` (통합 맥락 — 서비스 목록, 의존관계, 개발 순서)
   - `docs/design/api/{service-name}-api.yaml` (API 계약)
@@ -273,10 +311,14 @@ Step 1은 두 단계로 구성된다:
   - `docs/design/class/package-structure.md` (패키지 구조)
   - `test/design-contract/{service-name}/*.spec.ts` (행위 계약 참고 자료)
 - **TASK**:
-  - API 설계서 + 행위 계약 참고 자료 기반 컨트롤러·서비스·레포지토리 구현 + 단위 테스트
+  - API 설계서 + 행위 계약 참고 자료 기반 구현 + 단위 테스트  
+    (JAVA: 컨트롤러·서비스·레포지토리, PYTHON: domain → application → infrastructure → presentation → bootstrap)
   - **Sprint 분할 제거**: 서비스 1개를 하나의 작업 단위로 완결. 의존관계 기반 순서만 유지
   - **서비스 구현 시**: `test/design-contract/{service-name}/*.spec.ts`의 it() 케이스를 참고하여 alt/else 분기 누락 방지 (테스트 실행 불요)
-- **EXPECTED OUTCOME**: `{service-name}/src/main/java/.../{service-name}/`(API 구현 코드), `{service-name}/src/test/java/.../{service-name}/`(단위 테스트 코드)
+- **EXPECTED OUTCOME**:
+  - JAVA: `{service-name}/src/main/java/.../{service-name}/`(API 구현 코드), `{service-name}/src/test/java/.../{service-name}/`(단위 테스트 코드)
+  - PYTHON: `{service-name}/app/`(계층별 구현 코드), `{service-name}/alembic/`(DB 사용 시),  
+    `{service-name}/tests/`(가짜 포트 주입 단위 테스트)
 - **병렬**: 서비스 간 의존성 분석 후 독립 서비스는 병렬 구현 (서브에이전트 활용)
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
@@ -301,7 +343,9 @@ Step 1은 두 단계로 구성된다:
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/ai-service-dev.md`
 - **TASK**: AI 서비스 설계서 기반 엔드포인트 구현, 프롬프트 작성, LLM 연동
-- **EXPECTED OUTCOME**: `{service-name}/models/`, `{service-name}/clients/`, `{service-name}/prompts/`, `{service-name}/services/`, `{service-name}/routers/`, `{service-name}/tests/`
+- **EXPECTED OUTCOME** (`{service-name}/` 하위):
+  - `app/application/`(DTO·포트·서비스), `app/infrastructure/`(LLM·캐시·RAG·MCP 클라이언트 등 어댑터)
+  - `app/presentation/`(API·MCP 서버), `app/bootstrap.py`, `tests/`
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 > **Phase 2 / Step 1 ~ Step 3은 병렬 실행**: 백엔드는 실제 API 구현, 프론트엔드는 Prism Mock으로 독립 개발, AI는 별도 서비스로 독립 개발
@@ -327,9 +371,14 @@ Step 1은 두 단계로 구성된다:
 
 #### Step 2. 백엔드 ↔ AI 서비스 연동 → Agent: backend-developer + ai-engineer
 
-- **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/backend-ai-integration.md`
+- **GUIDE** (`BACKEND_STACK`별 선택):
+  - JAVA: `{NPD_PLUGIN_DIR}/resources/guides/develop/backend-ai-integration.md`
+  - PYTHON: `{NPD_PLUGIN_DIR}/resources/guides/develop/backend-ai-integration-python.md`
 - **TASK**: 백엔드에서 AI 서비스 호출 코드 구현, Circuit Breaker/Fallback 설정
-- **EXPECTED OUTCOME**: `.../client/AiServiceClient.java`(인터페이스), `.../client/AiServiceClientImpl.java`(HTTP 클라이언트), `{service-name}/src/main/resources/application.yml`(resilience4j 섹션), `.../client/AiServiceClientTest.java`(통합 테스트)
+- **EXPECTED OUTCOME**:
+  - JAVA: `.../client/AiServiceClient.java`(인터페이스), `.../client/AiServiceClientImpl.java`(HTTP 클라이언트), `{service-name}/src/main/resources/application.yml`(resilience4j 섹션), `.../client/AiServiceClientTest.java`(통합 테스트)
+  - PYTHON: `app/application/ports.py`의 `AIServicePort`, `app/infrastructure/ai_service_client.py`(HTTP 어댑터),  
+    `app/bootstrap.py` 조립, `tests/`(통합 테스트)
 - **SKIP 조건**: Phase 1 / Step 1에서 AI SKIP으로 결정된 경우 건너뜀
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
@@ -339,15 +388,15 @@ Step 1은 두 단계로 구성된다:
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/test-api.md`
 - **TASK**: 가이드에 따라 백엔드·AI 서비스의 전체 API를 curl로 호출하여 정상 동작을 검증
-  1. 빌드 사전 확인 (`./gradlew clean build` 성공)
-  2. Controller 레이어에서 API 목록 정리
+  1. 빌드 사전 확인 (JAVA: `./gradlew clean build` 성공, PYTHON: 서비스별 `.venv` 의존성 설치 + `pytest` 통과)
+  2. Controller(PYTHON: presentation 라우터 또는 `/openapi.json`)에서 API 목록 정리
   3. 샘플 데이터 작성 (seed.sql, JSON fixture)
   4. 백킹서비스 + 백엔드 서비스 기동
   5. 각 API를 curl로 호출하여 응답 확인
   6. 실패 시 원인 분석 → 코드 수정 → 재테스트
 - **EXPECTED OUTCOME**:
   - `docs/develop/api-test-result.md` (API 테스트 결과)
-  - `{service}/src/test/resources/data/` (SQL seed, JSON fixture)
+  - `{service}/src/test/resources/data/` (JAVA) 또는 `{service}/tests/data/` (PYTHON) (SQL seed, JSON fixture)
 - **선행 조건**: Phase 3 / Step 1, Step 2 완료 필수
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
@@ -439,7 +488,8 @@ Phase 0 / Step 5에서 사전 수집된 테스트 모드를 적용한다.
 | 3 | 외부 가이드(`{NPD_PLUGIN_DIR}/resources/guides/develop/*.md`)가 명시된 Step은 해당 가이드를 **반드시 Read로 로드한 뒤** 절차를 수행할 것. SKILL.md 본문의 요약만 보고 직접 수행하면 스킬 미준수로 간주 |
 | 4 | **Phase 2 완결 원칙**: Phase 2/Step 1~3의 산출물은 그 단계 안에서 실제 동작이 완성되어야 한다. "Phase 3에서 실제 연동", "추후 구현" 같은 미루기 주석·스텁을 금지한다. 외부 의존성(메시지 브로커·DB·LLM·외부 API) 사용이 설계서에 명시된 경우, 그 단계에서 실제 클라이언트 코드와 통합 테스트까지 완료한다 |
 | 5 | **하드코딩 금지 정책**: 모든 산출물 코드에서 (a) 시크릿/API Key, (b) 가격·환율 등 비즈니스 상수, (c) URL·포트, (d) 도메인 데이터 샘플(`MOCK_*`, `SAMPLE_*`, `FAKE_*` 등 명명 상수)이 코드 리터럴로 박혀 있으면 안 된다. 모두 환경변수·설정파일·시드 SQL·실제 API 응답 중 하나로 외부화한다 |
-| 6 | **스텁 검출 게이트**: 각 Phase 완료 시 자동 검출을 실행한다. (a) `grep -rn "MOCK_\|SAMPLE_\|FAKE_" frontend/`, (b) `grep -rn "TODO\|FIXME\|HACK" .`, (c) `grep -rn "log.info.*\[EVENT\]" .` 결과가 0건이어야 다음 Phase로 진입한다. 의도적 잔존이 필요한 경우 같은 줄에 `// ALLOW: 사유` 또는 `<!-- ALLOW: 사유 -->` 주석으로 사유를 명시한다 |
+| 6 | **스택 일관성**: `BACKEND_STACK` = PYTHON이면 Java 전용 가이드·표준(`backend-env-setup.md` 등 `-python` 없는 백엔드 4종, `java-*.md`, `standard_package_structure.md`)을 사용하지 않고 Gradle·Java 파일을 생성하지 않을 것. AI 서비스는 스택과 무관하게 Layered Architecture (DIP) 적용 |
+| 7 | **스텁 검출 게이트**: 각 Phase 완료 시 자동 검출을 실행한다. (a) `grep -rn "MOCK_\|SAMPLE_\|FAKE_" frontend/`, (b) `grep -rn "TODO\|FIXME\|HACK" .`, (c) `grep -rn "log.info.*\[EVENT\]" .` 결과가 0건이어야 다음 Phase로 진입한다. 의도적 잔존이 필요한 경우 같은 줄에 `// ALLOW: 사유` 또는 `<!-- ALLOW: 사유 -->` 주석으로 사유를 명시한다 |
 
 ## 완료 조건
 
@@ -457,6 +507,7 @@ Phase 0 / Step 5에서 사전 수집된 테스트 모드를 적용한다.
 - [ ] Phase 2 완료 시: 스텁 검출 게이트 3종(`MOCK_*`/`SAMPLE_*`/`FAKE_*`, `TODO/FIXME/HACK`, `log.info(EVENT)` 패턴) 결과 0건 (의도적 잔존은 `ALLOW:` 주석으로 사유 명시)
 - [ ] Phase 2 완료 시: 설계서에 명시된 외부 의존성(메시지 브로커·DB·LLM·외부 API)이 실제로 호출·검증됨 (스텁/`log.info()`만 있는 발행 메서드 금지)
 - [ ] Phase 3 완료 시: 프론트엔드 페이지·컴포넌트에 `MOCK_*`·`SAMPLE_*`·`FAKE_*` 명명 상수 0건 (grep으로 검증)
+- [ ] Python 서비스(백엔드 PYTHON·AI): `pytest` 통과 + python-layered-architecture-guide §7.1 금지 import 점검 결과 0건
 
 ## 검증 프로토콜
 
@@ -466,6 +517,7 @@ Phase 0 / Step 5에서 사전 수집된 테스트 모드를 적용한다.
 4. Phase 4 / Step 2 (제품 검증) PO/SP 완료 (Critical/Major 0건 + 회귀 의심 0건 — PO/SP 재검증 4종 범위)
 5. Phase 4 / Step 1·2 루프 제한 준수 (Step 1 재테스트 ≤ 3회, Step 2 개선 ≤ 2회)
 6. Phase 4 / Step 3 (Final Report) 생성 확인 (`docs/develop/test/final-report.md`)
+7. Python 서비스 DIP 점검: python-layered-architecture-guide §7 체크리스트 위반 0건
 
 ## 상태 정리
 
@@ -485,7 +537,7 @@ ARGUMENTS가 전달된 경우, 아래 매핑 테이블에서 키워드를 매칭
 
 1. ARGUMENTS에서 매핑 테이블의 키워드를 매칭한다 (부분 일치 허용)
 2. 매칭 시:
-   a. `AGENTS.md`의 `### develop` 섹션에서 변수를 복원한다 (진행 모드, 개발 범위, 지원 변수(TEST_MODE 등), 기술스택)
+   a. `AGENTS.md`의 `### develop` 섹션에서 변수를 복원한다 (진행 모드, 개발 범위, 지원 변수(BACKEND_STACK, TEST_MODE 등), 기술스택)
    b. **테스트 모드 재선택 (Phase 4 / Step 1 점프 시)**: 복원된 `지원 변수 > TEST_MODE`를 표시하고, 이번 실행에서 변경할지 사용자에게 확인한다.
 
 <!--ASK_USER-->

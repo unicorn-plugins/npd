@@ -1,5 +1,7 @@
 # 백엔드 API 구현 가이드
 
+> `BACKEND_STACK` == JAVA 전용 가이드. PYTHON은 `backend-api-dev-python.md` 사용
+
 ## 목적
 
 API 설계서 기반으로 서비스별 컨트롤러·서비스·레포지토리 레이어를 구현하고 단위 테스트를 작성한다.

@@ -2,7 +2,11 @@
 
 ## 목적
 
-종합 개발 계획서를 기반으로 Python/FastAPI 프로젝트를 초기화하고, Router→Service→Repository 계층 구조와 LangChain 패턴이 적용된 기본 골격을 설정한다. 이 단계에서는 비즈니스 로직을 구현하지 않으며, 실행 가능한 프로젝트 구조 확립에 집중한다.
+종합 개발 계획서를 기반으로 Python/FastAPI 프로젝트를 초기화하고, Layered Architecture(DIP 적용) 계층 구조와  
+LangChain 패턴을 적용할 기본 골격을 설정함. 이 단계에서는 비즈니스 로직을 구현하지 않으며,  
+실행 가능한 프로젝트 구조 확립에 집중함.  
+계층 구조·import 규칙은 `{NPD_PLUGIN_DIR}/resources/references/python-layered-architecture-guide.md`(이하 Python 가이드),  
+주석은 `{NPD_PLUGIN_DIR}/resources/references/python-comment-guide.md`(이하 주석 가이드)를 따름.
 
 ---
 
@@ -20,9 +24,13 @@
 
 | 산출물 | 경로 | 설명 |
 |--------|------|------|
-| 프로젝트 골격 | `{service-name}/` | 설계서 지정 디렉토리 구조 |
+| 프로젝트 골격 | `{service-name}/` | 설계서 2.7절 Layered(DIP) 디렉토리 구조 |
 | 의존성 파일 | `pyproject.toml` 또는 `requirements.txt` | 런타임·개발 의존성 |
-| FastAPI 앱 | `main.py`, `routers/`, `config.py` | 앱 진입점, 라우터, 설정 |
+| 계층 골격 | `app/domain/`, `app/application/`, `app/infrastructure/`, `app/presentation/` | 계층별 모듈 골격 |
+| 설정 로더 | `app/infrastructure/settings.py` | 환경변수 기반 설정 (Pydantic Settings) |
+| FastAPI 앱 | `app/presentation/api.py` | `create_app(service=None)` 진입점, `/health` |
+| 조립 지점 | `app/bootstrap.py` | 설정 로딩 → 구현체 생성 → 서비스 조립 골격 |
+| 실행 스크립트 | `run_api.py` | uvicorn 실행 진입점 (factory 방식) |
 | 환경변수 템플릿 | 루트 `.env.example` AI 서비스 섹션 | LLM API 키 등 환경변수 목록 |
 | Dockerfile | `Dockerfile` | 로컬 개발용 컨테이너 이미지 |
 | Compose 등록 | `docker-compose.yml` | `ai` 프로파일에 서비스 추가 |
@@ -51,11 +59,12 @@
 - service-name: 서비스 디렉토리명 (예: ai-service, recommendation-service)
 - Python 버전: `dev-plan.md`의 '10-5. 기술스택 정보' 기준
 - 포트: 설계서 또는 아키텍처 명세 기준 (기본 8000)
-- LLM 제공자: OpenAI / Anthropic / Google 등
-- RAG 여부: rag/ 디렉토리 필요 여부
-- Function Calling 여부: tools/ 디렉토리 필요 여부
-- MAS 여부: agents/ 디렉토리 필요 여부
-- 추가 클라이언트: 벡터 DB, 외부 API 등
+- LLM 제공자: OpenAI / Anthropic / Google 등 → infrastructure/{provider}_gateway.py 이름 결정
+- RAG 여부: infrastructure/rag_*.py 모듈 필요 여부
+- Function Calling 여부: infrastructure/tools.py 모듈 필요 여부
+- MAS·LangGraph 여부: infrastructure/graph.py 모듈 필요 여부
+- MCP 여부: presentation/mcp_server.py(자체 서버), infrastructure/mcp_*_client.py(외부 서버 호출) 필요 여부
+- 추가 클라이언트: 벡터 DB, 외부 API 등 → infrastructure 어댑터 모듈로 배치
 ```
 
 ### 2단계: 프로젝트 디렉토리 생성
@@ -66,47 +75,59 @@
 # 프로젝트 루트에서 실행
 mkdir -p {service-name}
 cd {service-name}
+mkdir -p app/domain app/application app/infrastructure app/presentation tests
 ```
 
-**기본 디렉토리 구조** (설계서 2.7절 구조 기준):
+**기본 디렉토리 구조** (설계서 2.7절 구조 기준, Python 가이드 §3):
 
 ```
 {service-name}/
-├── main.py                    # FastAPI 앱 진입점
-├── config.py                  # 환경변수 기반 설정 (Pydantic Settings)
-├── Dockerfile                 # 로컬 개발용 컨테이너 이미지
-├── pyproject.toml             # 의존성 및 프로젝트 메타데이터 (poetry 사용 시)
-├── requirements.txt           # 의존성 목록 (pip 사용 시)
-├── routers/                   # API 라우터 (엔드포인트 정의)
+├── app/
 │   ├── __init__.py
-│   └── health.py              # /health 엔드포인트
-├── services/                  # 비즈니스 로직 (스텁)
+│   ├── domain/                    # 순수 업무 규칙 (외부 의존 없음)
+│   │   └── __init__.py
+│   ├── application/
+│   │   ├── __init__.py
+│   │   ├── models.py              # 요청·응답·오류 DTO (pydantic)
+│   │   ├── ports.py               # LanguageModelPort, CachePort, RetrieverPort 등
+│   │   └── services.py            # AI 업무 흐름, 폴백 분기, 멀티턴 대화 흐름
+│   ├── infrastructure/
+│   │   ├── __init__.py
+│   │   ├── {provider}_gateway.py  # LanguageModelPort 구현 (프롬프트 조합·구조화 출력 포함)
+│   │   ├── prompts.py             # 프롬프트 템플릿 로더
+│   │   ├── cache_repository.py    # CachePort 구현 (AI 응답 캐시)
+│   │   └── settings.py            # 환경변수·.env 설정 로딩
+│   ├── presentation/
+│   │   ├── __init__.py
+│   │   └── api.py                 # FastAPI 진입점 — create_app(service=None)
+│   └── bootstrap.py               # 구현체 생성·주입 (조립 지점)
+├── tests/                         # 가짜 포트 주입 테스트
 │   └── __init__.py
-├── clients/                   # LLM·외부 API 클라이언트 (스텁)
-│   └── __init__.py
-├── models/                    # Pydantic 요청/응답 모델
-│   └── __init__.py
-├── prompts/                   # 프롬프트 템플릿 로더 (스텁)
-│   └── __init__.py
-├── cache/                     # 응답 캐시 (스텁)
-│   └── __init__.py
-└── fallback/                  # 폴백 로직 (스텁)
-    └── __init__.py
+├── run_api.py                     # 실행 진입 스크립트 (presentation 또는 bootstrap만 호출)
+├── Dockerfile                     # 로컬 개발용 컨테이너 이미지
+├── pyproject.toml                 # 의존성 및 프로젝트 메타데이터 (poetry 사용 시)
+└── requirements.txt               # 의존성 목록 (pip 사용 시)
 ```
 
-**설계서에 명시된 경우만 추가하는 디렉토리**:
+**설계서에 명시된 경우만 추가하는 모듈** (새 최상위 폴더를 만들지 않고 계층 폴더 안에 파일로 추가):
 
 ```
-├── rag/                       # RAG 파이프라인 (설계서 6절 해당 시)
-│   ├── __init__.py
-│   ├── indexer.py
-│   ├── retriever.py
-│   └── embeddings.py
-├── tools/                     # Function Calling 도구 정의 (설계서 7절 해당 시)
-│   └── __init__.py
-└── agents/                    # MAS 에이전트 정의 (설계서 7절 MAS 해당 시)
-    └── __init__.py
+app/
+├── infrastructure/
+│   ├── rag_*.py                   # RetrieverPort 등 구현: 인덱서·리트리버·임베딩 (설계서 6절 해당 시)
+│   ├── tools.py                   # Function Calling 도구 어댑터 (설계서 7절 해당 시)
+│   ├── mcp_*_client.py            # 외부 MCP 서버 호출 어댑터 — MCP Client로 포트 구현 (설계서 8절 해당 시)
+│   ├── graph.py                   # LangGraph 워크플로우·MAS 에이전트 — {이름}GraphPort 구현 (설계서 9절 해당 시)
+│   ├── multimodal_*.py            # VLM/STT/TTS 어댑터 (설계서 11절 해당 시)
+│   └── external_*.py              # 외부 데이터 소스 어댑터 (웹검색 등, 설계서 12절 해당 시)
+└── presentation/
+    └── mcp_server.py              # MCP 서버 진입점 — MCPServer(SDK v2) (설계서 8절 해당 시)
 ```
+
+- 이 단계에서 생성하는 `.py` 파일은 모듈 docstring(역할 한 줄)만 작성함 (주석 가이드 §2)  
+  예: `"""LanguageModelPort, CachePort 등 application 계층 포트 정의."""`
+- 실제 포트·서비스·어댑터 구현은 `ai-service-dev.md`에서 수행함
+- 파일이 커지면 계층 폴더 안에서 파일을 나누고(예: `application/{기능}_service.py`), 계층 폴더 자체는 새로 만들지 않음
 
 ### 3단계: Python 가상환경 설정
 
@@ -170,6 +191,9 @@ chromadb = "^0.6"              # 벡터 DB (설계서 지정 DB로 교체)
 tiktoken = "^0.9"              # 토큰 카운터
 ```
 
+**MCP 의존성 (설계서 8절 해당 시)**: MCP Python SDK v2 사용. 설치 패키지·버전은 구현 시 공식 문서로 확인하여 기재  
+(v1 전용 설치 방식은 사용하지 않음. 상세는 `ai-service-dev.md` 5.5단계)
+
 **개발 의존성**:
 
 ```toml
@@ -227,15 +251,20 @@ OPENAI_API_KEY=your-openai-api-key-here
 # VECTOR_DB_URL=http://localhost:6333
 ```
 
-**`config.py`**:
+**`app/infrastructure/settings.py`** (설정 로딩은 infrastructure 계층에 둠, Python 가이드 §5.5):
 
 ```python
+"""환경변수·.env 기반 AI 서비스 설정 로딩."""
+from functools import lru_cache
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    """AI 서비스 실행 설정. 값은 환경변수 또는 루트 .env에서 읽고, bootstrap이 어댑터에 주입함."""
+
     model_config = SettingsConfigDict(
-        env_file="../.env",
+        env_file="../.env",  # {service-name}/에서 실행할 때 프로젝트 루트 .env를 읽음
         env_file_encoding="utf-8",
         case_sensitive=False,
     )
@@ -264,8 +293,14 @@ class Settings(BaseSettings):
     langchain_project: str = ""
 
 
-settings = Settings()
+@lru_cache(maxsize=1)
+def load_settings() -> Settings:
+    """설정 객체를 생성해 반환함. 프로세스당 한 번만 읽고 이후에는 같은 객체를 반환함."""
+    return Settings()
 ```
+
+- 모듈 수준 전역 `settings = Settings()`를 두지 않음. 설정은 `app/bootstrap.py`만 `load_settings()`로 읽고  
+  필요한 값을 어댑터 생성자에 주입함 (application·presentation은 settings를 import하지 않음)
 
 **`.gitignore`에 추가**:
 
@@ -276,47 +311,88 @@ __pycache__/
 .pytest_cache/
 ```
 
-### 6단계: FastAPI 앱 및 헬스체크 엔드포인트 작성
+### 6단계: FastAPI 앱, 조립 지점, 실행 스크립트 작성
 
-**`routers/health.py`**:
-
-```python
-from fastapi import APIRouter
-
-router = APIRouter()
-
-
-@router.get("/health", tags=["health"])
-async def health_check() -> dict:
-    return {"status": "ok"}
-```
-
-**`main.py`**:
+**`app/presentation/api.py`** (Python 가이드 §5.6):
 
 ```python
+"""AI 서비스 FastAPI 진입점. 요청 변환·서비스 호출·오류 응답만 담당함."""
+import os
+
 from fastapi import FastAPI
 
-from config import settings
-from routers.health import router as health_router
 
-app = FastAPI(
-    title="{service-name}",
-    version="0.1.0",
-    docs_url="/docs" if settings.app_env != "production" else None,
-)
+def create_app(service=None) -> FastAPI:
+    """FastAPI 앱을 생성함.
 
-# 라우터 등록
-app.include_router(health_router)
+    인자: service는 테스트에서 가짜 서비스를 주입할 때 사용함. None이면 첫 요청 시 bootstrap으로 조립함.
+    반환값: /health와 업무 엔드포인트가 등록된 FastAPI 앱임.
+    """
+    # 설정 로더를 import하지 않으려고(계층 규칙) 문서 공개 여부만 APP_ENV에서 직접 판단함
+    app_env = os.getenv("APP_ENV", "development")
+    app = FastAPI(
+        title="{service-name}",
+        version="0.1.0",
+        docs_url="/docs" if app_env != "production" else None,
+    )
+    cached_service = service
 
-# TODO: 설계서 API 명세(ai-*-api.yaml)를 기반으로 라우터 추가
-# from routers.{feature} import router as {feature}_router
-# app.include_router({feature}_router, prefix="/api/v1")
+    def get_service():
+        """주입된 서비스를 우선 반환하고, 없으면 bootstrap으로 한 번만 조립함."""
+        nonlocal cached_service
+        if cached_service is None:
+            from app.bootstrap import create_service  # 지연 import: 가짜 주입 테스트에서 실제 구현체 생성 방지
+            cached_service = create_service()
+        return cached_service
+
+    @app.get("/health", tags=["health"])
+    async def health_check() -> dict:
+        """서비스 기동 여부를 반환함."""
+        return {"status": "ok"}
+
+    # 업무 엔드포인트는 ai-service-dev.md 6단계에서 get_service()로 서비스를 받아 이 함수 안에 등록함
+    return app
+```
+
+**`app/bootstrap.py`** (조립 지점 골격, Python 가이드 §5.7):
+
+```python
+"""구현체 생성·주입을 담당하는 유일한 조립 지점."""
+from app.infrastructure.settings import load_settings
+
+
+def create_service():
+    """설정 로딩 → 구현체 생성 → 서비스 조립 순서로 애플리케이션 서비스를 반환함.
+
+    방법: 골격 단계에서는 설정 로딩만 수행함. 어댑터 생성과 서비스 조립은 ai-service-dev.md 조립 단계에서 채움.
+    예외: 조립 전에 업무 엔드포인트가 호출되면 NotImplementedError를 발생시킴.
+    """
+    load_settings()
+    raise NotImplementedError("서비스 조립은 ai-service-dev.md 조립 단계에서 구현함")
+```
+
+**`run_api.py`** (프로젝트 루트, presentation만 호출):
+
+```python
+"""{service-name} API 서버 실행 스크립트."""
+import os
+
+import uvicorn
+
+if __name__ == "__main__":
+    uvicorn.run(
+        "app.presentation.api:create_app",
+        factory=True,
+        host="0.0.0.0",
+        port=int(os.getenv("APP_PORT", "8000")),
+    )
 ```
 
 헬스체크 응답 확인:
 
 ```bash
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+python run_api.py
+# 개발 중 자동 재시작이 필요하면: uvicorn app.presentation.api:create_app --factory --port 8000 --reload
 curl http://localhost:8000/health
 # 기대 응답: {"status":"ok"}
 ```
@@ -341,12 +417,13 @@ RUN pip install poetry && \
 # COPY requirements.txt ./
 # RUN pip install --no-cache-dir -r requirements.txt
 
-# 소스 복사
+# 소스 복사 (app/ 패키지, run_api.py 포함)
 COPY . .
 
 EXPOSE 8000
 
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+# create_app 팩토리를 uvicorn으로 실행 (run_api.py와 같은 진입점)
+CMD ["uvicorn", "app.presentation.api:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
 ```
 
 **`docker-compose.yml`에 ai 프로파일 추가** (기존 파일에 병합):
@@ -381,7 +458,7 @@ services:
 
 ```bash
 cd {service-name}
-uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+python run_api.py
 ```
 
 **Docker Compose ai 프로파일로 실행**:
@@ -395,6 +472,13 @@ docker compose --profile ai up --build
 ```bash
 curl http://localhost:{port}/health
 # 기대 응답: {"status":"ok"}
+```
+
+**계층 규칙 점검** (Python 가이드 §7.1, `{service-name}/`에서 실행, 두 명령 모두 결과가 없어야 통과):
+
+```bash
+grep -rnE "^(from|import) (psycopg|langchain|langgraph|httpx|requests|chromadb|openai|groq)" app/application app/domain
+grep -rn "infrastructure" app/presentation app/application app/domain
 ```
 
 ---
@@ -413,26 +497,36 @@ curl http://localhost:{port}/health
 ## 완료 항목
 - [ ] SKIP 조건 확인 (설계서 존재 + AI 서비스 필요 판정)
 - [ ] 프로젝트 디렉토리 생성 (설계서 2.7절 구조 일치)
+- [ ] 계층 폴더 생성 (app/domain, app/application, app/infrastructure, app/presentation, tests)
+- [ ] application 골격 생성 (models.py, ports.py, services.py — 모듈 docstring)
 - [ ] 가상환경 설정 완료 (poetry 또는 venv)
 - [ ] 의존성 정의 및 설치 완료 (pyproject.toml 또는 requirements.txt)
 - [ ] 루트 .env.example에 AI 서비스 환경변수 섹션 추가 완료
-- [ ] config.py 작성 완료 (Pydantic Settings 기반)
-- [ ] main.py 작성 완료 (FastAPI 앱 + 라우터 등록)
+- [ ] app/infrastructure/settings.py 작성 완료 (Pydantic Settings 기반, load_settings())
+- [ ] app/presentation/api.py 작성 완료 (create_app(service=None), bootstrap 지연 import, /health)
+- [ ] app/bootstrap.py 존재 확인 (설정 로딩 → 구현체 생성 → 서비스 조립 골격)
+- [ ] run_api.py 작성 완료 (uvicorn factory=True)
 - [ ] /health 엔드포인트 응답 정상 확인
-- [ ] Dockerfile 빌드 성공
+- [ ] Dockerfile 빌드 성공 (CMD가 app.presentation.api:create_app --factory 실행)
 - [ ] docker-compose.yml ai 프로파일에 서비스 등록
 - [ ] docker compose --profile ai up으로 기동 확인
 - [ ] LLM API 키 하드코딩 없음 (루트 .env 관리 확인)
+- [ ] Python 가이드 §7.1 점검 명령 2종 결과 없음 (application·domain 외부 기술 import 없음,
+      presentation·application·domain의 infrastructure import 없음)
 
 ## RAG 관련 (설계서 6절 해당 시)
-- [ ] rag/ 디렉토리 생성 (indexer.py, retriever.py, embeddings.py 스텁)
+- [ ] app/infrastructure/rag_*.py 모듈 생성 (인덱서·리트리버·임베딩 골격)
 - [ ] 벡터 DB 의존성 추가
 
 ## Function Calling 관련 (설계서 7절 해당 시)
-- [ ] tools/ 디렉토리 생성
+- [ ] app/infrastructure/tools.py 모듈 생성
 
-## MAS 관련 (설계서 7절 MAS 해당 시)
-- [ ] agents/ 디렉토리 생성
+## MCP 관련 (설계서 8절 해당 시)
+- [ ] app/presentation/mcp_server.py(자체 서버) 또는 app/infrastructure/mcp_*_client.py(외부 서버 호출) 모듈 생성
+- [ ] MCP Python SDK v2 의존성 추가 (패키지·버전은 공식 문서 확인)
+
+## MAS 관련 (설계서 9절 MAS 해당 시)
+- [ ] app/infrastructure/graph.py 모듈 생성
 - [ ] langgraph 의존성 추가
 ```
 
@@ -442,8 +536,11 @@ curl http://localhost:{port}/health
 
 | 항목 | 기준 |
 |------|------|
-| FastAPI 앱 구조 | 설계서 2.7절 서비스 구조와 디렉토리 일치 |
+| FastAPI 앱 구조 | 설계서 2.7절 서비스 구조와 디렉토리 일치 (app/ 4계층 + bootstrap.py + run_api.py) |
+| 계층 골격 | `app/domain`, `app/application`, `app/infrastructure`, `app/presentation`, `app/bootstrap.py` 존재 |
+| 진입점 | `create_app(service=None)`이 서비스 주입을 허용하고, 미주입 시에만 bootstrap을 지연 import |
 | /health 엔드포인트 | `{"status": "ok"}` 응답 정상 반환 |
+| DIP 점검 | Python 가이드 §7.1 점검 명령 2종 결과 없음, 포트가 `infrastructure/`에 없음 |
 | Dockerfile 빌드 | `docker build` 오류 없이 완료 |
 | ai 프로파일 기동 | `docker compose --profile ai up` 서비스 정상 기동 |
 | LLM API 키 관리 | 코드 내 하드코딩 없음, 루트 .env로만 관리 |
@@ -456,7 +553,18 @@ curl http://localhost:{port}/health
 
 - **LLM API 키 하드코딩 금지**: 키는 반드시 루트 `.env`에서 관리하고 코드에 직접 기재하지 않는다. 루트 `.env.example`의 AI 서비스 섹션에 키 이름만 포함하고 실제 값은 제외한다.
 
-- **비즈니스 로직 구현 금지**: 이 단계에서는 프로젝트 골격만 설정한다. `services/`, `clients/`, `prompts/` 등 하위 디렉토리에는 `__init__.py`만 생성하고 실제 구현은 개발 단계에서 수행한다.
+- **비즈니스 로직 구현 금지**: 이 단계에서는 프로젝트 골격만 설정함.  
+  계층 모듈(`application/models.py`, `ports.py`, `services.py`, infrastructure 어댑터 등)에는 모듈 docstring만 두고  
+  실제 구현은 `ai-service-dev.md` 단계에서 수행함.
+
+- **계층 규칙 (Python 가이드 §2, §7)**: 아래 항목 중 하나라도 해당하면 DIP 위반이므로 수정 후 완료 처리함  
+  - application·domain에 LangChain·httpx·redis·벡터 DB 등 외부 기술 import 존재
+  - 포트(Protocol)가 `infrastructure/`에 위치
+  - presentation이 infrastructure 구현체·설정을 직접 import (bootstrap 경유가 아님)
+  - bootstrap 외 위치에서 구현체 생성
+
+- **새 최상위 폴더 금지**: RAG·도구·MCP·LangGraph·멀티모달·외부 데이터 등 선택 기능은 `rag/`, `tools/`, `agents/` 같은  
+  최상위 폴더가 아니라 `app/infrastructure/` 안의 모듈(`rag_*.py`, `tools.py`, `graph.py` 등)로 추가함.
 
 - **docker-compose.yml ai 프로파일**: Dockerfile은 `{service-name}/` 하위에 위치하고, `docker-compose.yml`의 `ai` 프로파일에 등록한다. `backing-service-setup.md`에서 DB 등 외부 의존 서비스가 정의된 경우 `depends_on`으로 연결한다.
 
@@ -464,6 +572,8 @@ curl http://localhost:{port}/health
 
 - **Python 버전 일치**: `pyproject.toml`의 Python 버전 제약과 `Dockerfile`의 베이스 이미지 버전을 `dev-plan.md`의 '10-5. 기술스택 정보'와 일치시킨다.
 
-- **LangChain 기반 통일**: 모든 AI 서비스는 LangChain의 `init_chat_model`을 사용하여 LLM 제공자를 추상화한다. 단순 호출이든 복합 패턴(RAG, Function Calling, Agent)이든 동일한 LangChain 기반 구조를 적용한다.
+- **LangChain 기반 통일**: 모든 AI 서비스는 LangChain의 `init_chat_model`을 사용하여 LLM 제공자를 추상화함.  
+  단, `init_chat_model` 등 LangChain 호출은 `app/infrastructure/{provider}_gateway.py` 안에만 두고  
+  application은 `LanguageModelPort`만 사용함. 단순 호출이든 복합 패턴(RAG, Function Calling, Agent)이든 동일하게 적용함.
 
 - **설계서 우선**: 이 가이드의 디렉토리 구조와 의존성은 기본 예시다. 실제 `ai-service-design.md`에 다른 구조나 프레임워크가 명시된 경우 설계서를 따른다.

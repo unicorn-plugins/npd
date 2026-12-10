@@ -1,5 +1,7 @@
 # 실행 프로파일 작성 가이드
 
+> `BACKEND_STACK` == JAVA 전용 가이드. PYTHON은 `run-profile-python.md` 사용
+
 ## 목적
 
 백킹서비스 설치 결과를 기반으로 각 서비스별 IntelliJ Gradle 실행 프로파일을 작성하고, application.yml의 환경변수를 매핑한다. Phase 2(API 계약 기반 병렬 개발) 진입 전에 완료해야 하는 게이트 단계이다.

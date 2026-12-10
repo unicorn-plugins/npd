@@ -120,7 +120,9 @@ graph LR
 | 페이지 | 주요 기능 | 연동 API | 우선순위 |
 |-------|----------|---------|---------|
 
-- **프로토타입 경로**: `docs/plan/design/uiux/prototype/` (HTML, CSS, JS)
+- **프로토타입 경로(`{PROTOTYPE_DIR}`)**: {선택한 최종본 디렉토리 경로} (하위 모든 파일 참조)
+  - `docs/plan/design/uiux/prototype`으로 시작하는 디렉토리가 여러 개면 최종본 1개 선택
+    (판단 순서: 이름에 `final`·`최종` 포함 → 버전·차수 최대 → 최종 수정 시각 최신 → 사용자 확인)
 
 ## 6. 개발 순서 (Phase별)
 
@@ -163,6 +165,7 @@ graph LR
 ## 10. 환경 구성 정보 (Step 2 가이드용)
 
 ### 10-1. 공통 모듈 구성
+<!-- IF BACKEND_STACK == JAVA -->
 | 컴포넌트 | 클래스명 | 설명 |
 |----------|---------|------|
 | {Base Entity} | {BaseEntity.java} | {JPA 공통 필드 (id, createdAt, updatedAt)} |
@@ -170,6 +173,16 @@ graph LR
 | {공통 DTO} | {ApiResponse.java} | {공통 응답 래퍼} |
 
 > common-base.puml의 공통 컴포넌트를 여기에 추출하여 기록한다.
+<!-- ELIF BACKEND_STACK == PYTHON -->
+| 컴포넌트 | 위치 (서비스별) | 설명 |
+|----------|----------------|------|
+| {공통 응답·오류 모델} | {`{service-name}/app/application/models.py`} | {공통 응답 형식, 오류 모델 (pydantic)} |
+| {예외 처리기} | {`{service-name}/app/presentation/api.py`} | {`create_app()`에서 예외 → 공통 오류 응답 변환} |
+| {ORM 공통 필드} | {`{service-name}/app/infrastructure/orm_models.py`} | {id, created_at, updated_at (DB 사용 시)} |
+
+> 공통 모듈(common/) 없음. common-base.puml의 공통 규약을 추출하여 기록하고,  
+> 각 서비스가 자기 `application/models.py`에 동일 규약을 직접 정의함(서비스 간 import 금지).
+<!-- ENDIF -->
 
 ### 10-2. 백킹서비스 요구사항
 | 백킹서비스 | 필요 여부 | 판단 근거 | 설정 정보 |
@@ -182,11 +195,19 @@ graph LR
 > 외부 시퀀스 설계서의 비동기 통신 흐름을 분석하여 MQ 필요 여부를 미리 결정한다.
 
 ### 10-3. 보안 구성
+<!-- IF BACKEND_STACK == JAVA -->
 | 항목 | 설정 | 근거 |
 |------|------|------|
 | 인증 방식 | {JWT / OAuth2 / Session} | {아키텍처 설계 기반} |
 | Security 클래스 | {SecurityConfig, JwtTokenProvider, ...} | {클래스 설계서 기반} |
 | 보호 대상 API | {/api/v1/** 중 인증 필요 경로} | {API 명세 securitySchemes} |
+<!-- ELIF BACKEND_STACK == PYTHON -->
+| 항목 | 설정 | 근거 |
+|------|------|------|
+| 인증 방식 | {JWT / OAuth2 / Session} | {아키텍처 설계 기반} |
+| 보안 구성 요소 | {TokenIssuerPort, JWT 검증 의존성(presentation), CORS 미들웨어, ...} | {클래스 설계서 기반} |
+| 보호 대상 API | {/api/v1/** 중 인증 필요 경로} | {API 명세 securitySchemes} |
+<!-- ENDIF -->
 
 ### 10-4. AI 서비스 구조 (해당 시)
 | 항목 | 값 | 근거 |
@@ -197,11 +218,20 @@ graph LR
 | 포트 | {8000} | {HighLevel 아키텍처} |
 
 ### 10-5. 기술스택 정보
+<!-- IF BACKEND_STACK == JAVA -->
 | 영역 | 항목 | 값 | 근거 |
 |------|------|------|------|
 | 백엔드 | Java 버전 | {17/21} | {HighLevel 아키텍처} |
 | 백엔드 | Spring Boot | {3.x} | {HighLevel 아키텍처} |
 | 백엔드 | 빌드 도구 | {Gradle} | {HighLevel 아키텍처} |
+<!-- ELIF BACKEND_STACK == PYTHON -->
+| 영역 | 항목 | 값 | 근거 |
+|------|------|------|------|
+| 백엔드 | Python 버전 | {3.11+} | {HighLevel 아키텍처} |
+| 백엔드 | 프레임워크 | {FastAPI} | {HighLevel 아키텍처} |
+| 백엔드 | DB 접근 | {SQLAlchemy + Alembic} | {HighLevel 아키텍처} |
+| 백엔드 | 의존성 관리 | {poetry 또는 pip (pyproject.toml)} | {HighLevel 아키텍처} |
+<!-- ENDIF -->
 | 프론트엔드 | Node.js | {20.x} | {HighLevel 아키텍처} |
 | 프론트엔드 | 프레임워크 | {React/Vue/Flutter} | {HighLevel 아키텍처} |
 | AI | Python | {3.11+} | {HighLevel 아키텍처} |

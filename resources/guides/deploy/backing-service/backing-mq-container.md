@@ -71,7 +71,16 @@ Self-hosted MQ 배포 healthcheck 및 Cloud Managed MQ 프로비저닝 가이드
 | **프로비저닝 CLI** | `az servicebus namespace create` | `aws sqs create-queue` | `gcloud pubsub topics create` |
 | **최소 Tier** | Basic ($0.05/백만 op) | Standard (종량제) | (종량제) |
 | **인증 환경변수** | `AZURE_SERVICEBUS_CONNECTION_STRING` | `AWS_ACCESS_KEY_ID` + `AWS_SECRET_ACCESS_KEY` + `AWS_REGION` | `GCP_PROJECT_ID` + `GOOGLE_APPLICATION_CREDENTIALS` |
+
+<!-- IF BACKEND_STACK == JAVA -->
+| 항목 | Azure Service Bus | AWS SQS/SNS | GCP Pub/Sub |
+|------|------------------|-------------|-------------|
 | **Spring binder** | `spring-cloud-azure-stream-binder-servicebus` | `spring-cloud-stream-binder-sqs` | `spring-cloud-gcp-pubsub-stream-binder` |
+<!-- ELIF BACKEND_STACK == PYTHON -->
+> **PYTHON 백엔드**: Spring binder에 해당하는 공통 추상화 없음.  
+> 앱 코드는 `EventPublisherPort`(발행) 등 application 포트만 의존하고, 브로커별 구현(발행·수신)은 `infrastructure/` 어댑터가 담당함.  
+> 클라우드별 클라이언트 라이브러리 선택·버전·API는 구현 시 공식 문서로 확인.
+<!-- ENDIF -->
 
 ### Azure Service Bus 프로비저닝 절차
 
@@ -169,8 +178,13 @@ GOOGLE_APPLICATION_CREDENTIALS=/path/to/credentials.json
 
 ### 상세 설정 참조
 
+<!-- IF BACKEND_STACK == JAVA -->
 > 상세 binder 설정 및 Gradle 의존성은 단일 출처(Single Source of Truth)로 관리:
 > `{NPD_PLUGIN_DIR}/resources/references/java-config-manifest-standard.md` 참조.
+<!-- ELIF BACKEND_STACK == PYTHON -->
+> 발행 포트·어댑터 구조와 브로커 연결 설정 외부화는  
+> `{NPD_PLUGIN_DIR}/resources/guides/develop/backend-api-dev-python.md`의 이벤트 발행 절 참조.
+<!-- ENDIF -->
 
 > MQ 설치 계획서 샘플:
 > `{NPD_PLUGIN_DIR}/resources/samples/sample-MQ설치계획서.md` 참조.
@@ -182,4 +196,11 @@ GOOGLE_APPLICATION_CREDENTIALS=/path/to/credentials.json
 - Self-hosted MQ는 공개 Docker 이미지를 사용하므로 컨테이너 레지스트리 인증이 불필요하다.
 - Cloud MQ 프로비저닝은 해당 Cloud CLI가 설치되고 인증된 상태에서 수행한다.
 - Cloud MQ 연결 문자열/키는 민감 정보이므로 `.env`에만 저장하고 git에 커밋하지 않는다.
+<!-- IF BACKEND_STACK == JAVA -->
 - Self-hosted MQ에서 Cloud MQ로 전환 시 코드 변경 없이 binder 의존성과 application-{profile}.yml 설정만 교체한다. 상세는 `java-config-manifest-standard.md` 참조.
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- Self-hosted MQ에서 Cloud MQ로 전환 = bootstrap에서 선택하는 infrastructure 발행·컨슈머 어댑터 교체.  
+  애플리케이션 서비스는 `EventPublisherPort`(발행) 등 포트만 의존하므로 서비스 코드 변경 없음.  
+  배포 측면에서는 연결 환경변수(위 `.env` 추가 변수)만 변경됨.  
+  클라우드별 클라이언트 라이브러리 선택·버전·API는 구현 시 공식 문서로 확인.
+<!-- ENDIF -->

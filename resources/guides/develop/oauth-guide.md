@@ -1,7 +1,12 @@
 # OAuth2 인증 개발 가이드
 
+<!-- IF BACKEND_STACK == JAVA -->
 > 대상: 백엔드(Spring Boot) + 프론트엔드(React / Vue / Flutter) 개발자
 > 기준 스택: Spring Boot 3.x, Spring Security OAuth2 Client, React 19, Vue 3, Flutter 3.x
+<!-- ELIF BACKEND_STACK == PYTHON -->
+> 대상: 백엔드(Python/FastAPI) + 프론트엔드(React / Vue / Flutter) 개발자  
+> 기준 스택: FastAPI(Layered DIP), React 19, Vue 3, Flutter 3.x
+<!-- ENDIF -->
 
 ---
 
@@ -56,6 +61,12 @@ OAuth 공급자에 따라 두 가지 흐름을 사용함.
 > **두 흐름의 차이**
 > - GitHub/Google: Spring Security가 OAuth 흐름 전체를 처리, 백엔드가 최종 리다이렉트
 > - Kakao: 프론트엔드가 카카오 인가 페이지로 직접 이동, 백엔드는 REST API로만 동작
+
+<!-- IF BACKEND_STACK == PYTHON -->
+> **FastAPI 백엔드**: 위 흐름의 Spring Security 역할은 FastAPI 라우트(presentation)와  
+> 공급자 어댑터(infrastructure)가 수행. 경로(`/oauth2/authorization/{provider}`, `/login/oauth2/code/{provider}`,  
+> `/api/v1/auth/kakao`)와 응답 형식은 동일
+<!-- ENDIF -->
 
 ### 플랫폼별 콜백 처리 방식
 
@@ -136,6 +147,7 @@ KAKAO_REDIRECT_URI=http://localhost:3000/login
 
 ---
 
+<!-- IF BACKEND_STACK == JAVA -->
 ## 3. 백엔드 구현 (Spring Boot)
 
 ### 3-1. 의존성 (`build.gradle`)
@@ -500,6 +512,304 @@ public class AuthServiceImpl implements AuthService {
     }
 }
 ```
+<!-- ELIF BACKEND_STACK == PYTHON -->
+## 3. 백엔드 구현 (FastAPI)
+
+> `python-layered-architecture-guide.md`(계층·import 규칙), `python-comment-guide.md`(docstring) 준수.  
+> 흐름·경로·환경변수 이름은 Spring Boot 구현과 동일. HTTP·JWT·OAuth 라이브러리(예: httpx, PyJWT, Authlib)의  
+> 패키지·버전·API는 구현 시 공식 문서로 확인.
+
+### 3-1. 계층 배치
+
+| 계층 | 파일 | 역할 |
+|------|------|------|
+| application | `app/application/models.py` | `OAuthProfile`·`KakaoLoginRequest`·`AuthResponse` DTO, `OAuthLoginError` |
+| application | `app/application/ports.py` | `OAuthProviderPort`, `TokenIssuerPort`, `MemberRepositoryPort` |
+| application | `app/application/auth_service.py` | 코드 교환 → 프로필 조회 → 회원 조회/생성 → JWT 발급 흐름 |
+| infrastructure | `app/infrastructure/{공급자}_oauth_provider.py` | 공급자 HTTP 호출 어댑터 (`OAuthProviderPort` 구현) |
+| infrastructure | `app/infrastructure/jwt_token_issuer.py` | `TokenIssuerPort` 구현 (`JWT_SECRET` 서명) |
+| infrastructure | `app/infrastructure/postgres_member_repository.py` | `MemberRepositoryPort` 구현 |
+| infrastructure | `app/infrastructure/settings.py` | OAuth·JWT·CORS 환경변수 로딩 |
+| presentation | `app/presentation/api.py` | OAuth 라우트, CORS 미들웨어, Bearer 토큰 인증 의존성 |
+| bootstrap | `app/bootstrap.py` | 설정 로딩 → 어댑터 생성 → `AuthService` 조립 |
+
+- HTTP 클라이언트·JWT·OAuth 라이브러리 import는 infrastructure에만 허용
+- DTO의 JSON 필드명은 Java와 동일한 camelCase(`authorizationCode`, `accessToken`, `memberId`, `isNewUser` 등)  
+  → pydantic alias(예: `alias_generator=to_camel`, `populate_by_name=True`)로 지정
+
+### 3-2. 설정 (`app/infrastructure/settings.py`)
+
+```python
+"""OAuth·JWT·CORS 환경변수 로딩."""
+from pydantic_settings import BaseSettings
+
+
+class Settings(BaseSettings):
+    """인증 설정값. 필드 이름의 대문자가 환경변수 이름임(예: github_client_id → GITHUB_CLIENT_ID)."""
+
+    github_client_id: str = ""
+    github_client_secret: str = ""
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    kakao_client_id: str = ""  # 카카오 REST API 키
+    kakao_client_secret: str = ""  # 선택, 권장
+    kakao_redirect_uri: str = "http://localhost:3000/login"
+    cors_allowed_origins: str = "http://localhost:3000"  # 쉼표 구분. 첫 값이 OAuth 콜백 프론트엔드 Origin
+    jwt_secret: str
+```
+
+### 3-3. 포트 (`app/application/ports.py`)
+
+```python
+"""인증 유스케이스가 의존하는 포트 정의."""
+from abc import abstractmethod
+from typing import Protocol
+
+from app.application.models import OAuthProfile
+
+
+class OAuthProviderPort(Protocol):
+    """OAuth 공급자 1개와의 인가 코드 흐름 계약."""
+
+    @abstractmethod
+    def authorization_url(self, redirect_uri: str, state: str) -> str:
+        """공급자 인가 페이지 URL을 생성함.
+
+        인자: redirect_uri는 공급자 콘솔에 등록된 콜백 URL과 같아야 함.
+        부수효과: 없음.
+        """
+
+    @abstractmethod
+    def fetch_profile(self, code: str, redirect_uri: str | None = None) -> OAuthProfile:
+        """인가 코드를 공급자 토큰으로 교환한 뒤 사용자 정보를 조회함.
+
+        인자: redirect_uri가 None이면 어댑터에 설정된 등록 URI 사용(카카오: KAKAO_REDIRECT_URI).
+        반환값: 공급자 구분·공급자 사용자 ID·이메일·이름을 담은 OAuthProfile임. 이메일은 None일 수 있음.
+        예외: 코드 교환·조회 실패 시 OAuthLoginError를 발생시킴.
+        부수효과: 공급자 API 외부 호출.
+        """
+
+
+class TokenIssuerPort(Protocol):
+    """자체 JWT 발급·검증 계약."""
+
+    @abstractmethod
+    def issue(self, member_id: str, nickname: str) -> tuple[str, str]:
+        """액세스 토큰과 리프레시 토큰을 발급함.
+
+        반환값: (access_token, refresh_token) 순서의 tuple임.
+        부수효과: 없음.
+        """
+
+    @abstractmethod
+    def verify(self, access_token: str) -> str:
+        """액세스 토큰을 검증하고 member_id를 반환함.
+
+        예외: 만료·서명 불일치 시 OAuthLoginError("invalid_token")를 발생시킴.
+        """
+```
+
+- `MemberRepositoryPort`: `find_or_create(profile) -> (회원, 신규 여부)`, `save_refresh_token(...)` 등  
+  데이터 설계서 기준으로 정의
+
+### 3-4. 서비스 (`app/application/auth_service.py`)
+
+```python
+"""소셜 로그인 처리 흐름."""
+from app.application.models import AuthResponse, OAuthLoginError
+from app.application.ports import MemberRepositoryPort, OAuthProviderPort, TokenIssuerPort
+
+
+class AuthService:
+    """공급자 인가 코드로 회원을 식별하고 자체 JWT를 발급함.
+
+    공급자 어댑터·토큰 발급기·회원 저장소는 포트로 주입받음. 구현체 생성은 app/bootstrap.py가 담당함.
+    """
+
+    def __init__(self, providers: dict[str, OAuthProviderPort], tokens: TokenIssuerPort,
+                 members: MemberRepositoryPort):
+        self.providers, self.tokens, self.members = providers, tokens, members
+
+    def authorization_url(self, provider: str, redirect_uri: str, state: str) -> str:
+        """백엔드 시작 흐름(GitHub/Google)의 공급자 인가 페이지 URL을 반환함."""
+        return self._provider(provider).authorization_url(redirect_uri, state)
+
+    def login(self, provider: str, code: str, redirect_uri: str | None = None) -> AuthResponse:
+        """인가 코드 → 공급자 프로필 → 회원 조회/생성 → JWT 발급 순서로 처리함.
+
+        부수효과: 신규 회원 저장, 리프레시 토큰 저장.
+        """
+        profile = self._provider(provider).fetch_profile(code, redirect_uri)
+        member, is_new_user = self.members.find_or_create(profile)
+        access_token, refresh_token = self.tokens.issue(member.member_id, member.nickname)
+        self.members.save_refresh_token(member.member_id, refresh_token)
+        return AuthResponse(access_token=access_token, refresh_token=refresh_token, token_type="Bearer",
+                            member_id=member.member_id, is_new_user=is_new_user, nickname=member.nickname)
+
+    def _provider(self, provider: str) -> OAuthProviderPort:
+        """설정된 공급자 어댑터를 반환함. 미설정 공급자는 OAuthLoginError로 거절함."""
+        if provider not in self.providers:
+            raise OAuthLoginError("unsupported_provider")
+        return self.providers[provider]
+```
+
+### 3-5. 공급자 어댑터 (infrastructure)
+
+| 공급자 | 인가 엔드포인트 | 토큰 엔드포인트 | 사용자 정보 엔드포인트 |
+|--------|----------------|----------------|----------------------|
+| GitHub | `github.com/login/oauth/authorize` | `github.com/login/oauth/access_token` | `api.github.com/user` |
+| Google | `accounts.google.com/o/oauth2/v2/auth` | `oauth2.googleapis.com/token` | OpenID 설정의 `userinfo_endpoint` |
+| Kakao | (프론트엔드가 이동) | `kauth.kakao.com/oauth/token` | `kapi.kakao.com/v2/user/me` |
+
+| 공급자 | scope | 프로필 매핑 (이메일 / 이름 / 이미지) |
+|--------|-------|------------------------------------|
+| GitHub | `read:user user:email` | `email` / `login` / `avatar_url` |
+| Google | `openid profile email` | `email` / `name` / `picture` |
+| Kakao | 동의항목 설정(닉네임, 이메일) | `kakao_account.email` / `kakao_account.profile.nickname` / - |
+
+- 엔드포인트·응답 필드는 구현 시 각 공급자 공식 문서로 확인(GitHub 이메일 비공개 시 `/user/emails` 추가 조회)
+- 외부 호출에는 타임아웃 지정, 실패는 `OAuthLoginError`로 변환(공급자 응답 원문·토큰은 오류 메시지에 미포함)
+
+```python
+"""카카오 OAuth API 호출 어댑터."""
+import httpx
+
+from app.application.models import OAuthLoginError, OAuthProfile
+from app.application.ports import OAuthProviderPort
+
+TOKEN_URI = "https://kauth.kakao.com/oauth/token"
+USER_INFO_URI = "https://kapi.kakao.com/v2/user/me"
+
+
+class KakaoOAuthProvider(OAuthProviderPort):
+    """카카오 토큰 교환·사용자 정보 조회 수행. 인가 페이지 이동은 프론트엔드가 담당함."""
+
+    def __init__(self, client_id: str, client_secret: str, redirect_uri: str, timeout_seconds: float = 5.0):
+        self.client_id, self.client_secret = client_id, client_secret
+        self.redirect_uri, self.timeout_seconds = redirect_uri, timeout_seconds
+
+    def authorization_url(self, redirect_uri: str, state: str) -> str:
+        """카카오는 프론트엔드 시작 흐름이므로 지원하지 않음."""
+        raise OAuthLoginError("unsupported_flow")
+
+    def fetch_profile(self, code: str, redirect_uri: str | None = None) -> OAuthProfile:
+        """인가 코드로 카카오 토큰을 받은 뒤 사용자 정보를 OAuthProfile로 변환함."""
+        form = {"grant_type": "authorization_code", "client_id": self.client_id,
+                "client_secret": self.client_secret, "redirect_uri": redirect_uri or self.redirect_uri,
+                "code": code}
+        try:
+            token = httpx.post(TOKEN_URI, data=form, timeout=self.timeout_seconds)
+            token.raise_for_status()
+            headers = {"Authorization": f"Bearer {token.json()['access_token']}"}
+            user = httpx.get(USER_INFO_URI, headers=headers, timeout=self.timeout_seconds)
+            user.raise_for_status()
+        except httpx.HTTPError as error:
+            raise OAuthLoginError("kakao_login_failed") from error
+        body = user.json()
+        account = body.get("kakao_account") or {}
+        nickname = (account.get("profile") or {}).get("nickname") or "사용자"
+        return OAuthProfile(provider="KAKAO", provider_user_id=str(body["id"]),
+                            email=account.get("email"), name=nickname)
+```
+
+- GitHub·Google 어댑터도 같은 형태: `authorization_url`은 인가 엔드포인트에 `client_id`·`redirect_uri`·`scope`·`state`  
+  쿼리를 붙여 반환, `fetch_profile`은 토큰 교환 → 사용자 정보 조회 → 위 표의 필드 매핑
+
+### 3-6. 라우트·CORS (`app/presentation/api.py`)
+
+```python
+"""인증 API 진입점."""
+import secrets
+from typing import Literal
+from urllib.parse import urlencode
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, RedirectResponse
+
+from app.application.models import AuthResponse, KakaoLoginRequest, OAuthLoginError
+
+
+def create_app(service=None, cors_origins: list[str] | None = None) -> FastAPI:
+    """인증 라우트를 등록한 앱을 생성함. 인자가 없으면 bootstrap으로 조립함."""
+    if service is None or cors_origins is None:
+        from app.bootstrap import create_auth_service, load_cors_origins  # 지연 import
+        service = service or create_auth_service()
+        cors_origins = cors_origins or load_cors_origins()
+    frontend_origin = cors_origins[0]
+    app = FastAPI(title="{service-name}")
+    app.add_middleware(CORSMiddleware, allow_origins=cors_origins, allow_credentials=True,
+                       allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+                       allow_headers=["Authorization", "Content-Type", "Accept", "Origin"], max_age=3600)
+
+    @app.exception_handler(OAuthLoginError)
+    def handle_login_error(request: Request, error: OAuthLoginError) -> JSONResponse:
+        """로그인 실패를 401로 변환함. 공급자 응답 원문은 노출하지 않음."""
+        return JSONResponse(status_code=401, content={"code": str(error)})
+
+    @app.get("/oauth2/authorization/{provider}")
+    def start_login(provider: Literal["github", "google"], request: Request) -> RedirectResponse:
+        """공급자 인가 페이지로 리다이렉트함. state는 CSRF 방지용으로 HttpOnly 쿠키에 보관함."""
+        state = secrets.token_urlsafe(16)
+        redirect_uri = str(request.url_for("oauth_callback", provider=provider))
+        response = RedirectResponse(service.authorization_url(provider, redirect_uri, state))
+        response.set_cookie("oauth_state", state, max_age=300, httponly=True, samesite="lax")
+        return response
+
+    @app.get("/login/oauth2/code/{provider}", name="oauth_callback")
+    def oauth_callback(provider: Literal["github", "google"], code: str, state: str,
+                       request: Request) -> RedirectResponse:
+        """로그인 처리 후 JWT를 쿼리로 담아 프론트엔드 콜백으로 리다이렉트함(절대 URL)."""
+        if state != request.cookies.get("oauth_state"):
+            raise HTTPException(status_code=400, detail="invalid_state")
+        result = service.login(provider, code, str(request.url_for("oauth_callback", provider=provider)))
+        query = urlencode({"accessToken": result.access_token, "refreshToken": result.refresh_token})
+        return RedirectResponse(f"{frontend_origin}/oauth2/callback?{query}")
+
+    @app.post("/api/v1/auth/kakao", response_model=AuthResponse)
+    def kakao_login(request: KakaoLoginRequest, response: Response) -> AuthResponse:
+        """카카오 인가 코드로 로그인함. 신규 회원 201, 기존 회원 200 반환."""
+        result = service.login("kakao", request.authorization_code)
+        response.status_code = 201 if result.is_new_user else 200
+        return result
+
+    return app
+```
+
+- 콜백 URL은 `request.url_for`로 생성하므로 공급자 콘솔 등록값(`http://localhost:8080/login/oauth2/code/{provider}`)과  
+  일치해야 함. 프록시 뒤에서는 scheme·host 전달 설정 확인
+- 인증 필요 API는 `Authorization: Bearer` 헤더를 읽어 `TokenIssuerPort.verify`를 호출하는 서비스 메서드를  
+  `Depends` 의존성으로 연결. `/oauth2/**`, `/login/oauth2/**`, `POST /api/v1/auth/kakao`, `/health`는 인증 제외
+
+### 3-7. 조립 (`app/bootstrap.py`)
+
+```python
+def create_auth_service() -> AuthService:
+    """설정을 읽어 공급자 어댑터·토큰 발급기·회원 저장소를 생성하고 AuthService를 조립함.
+
+    설계서에 없는 공급자는 providers에서 제외함.
+    """
+    settings = Settings()
+    providers = {
+        "github": GitHubOAuthProvider(settings.github_client_id, settings.github_client_secret),
+        "google": GoogleOAuthProvider(settings.google_client_id, settings.google_client_secret),
+        "kakao": KakaoOAuthProvider(settings.kakao_client_id, settings.kakao_client_secret,
+                                    settings.kakao_redirect_uri),
+    }
+    return AuthService(providers, JwtTokenIssuer(settings.jwt_secret), create_member_repository(settings))
+
+
+def load_cors_origins() -> list[str]:
+    """CORS_ALLOWED_ORIGINS(쉼표 구분)를 목록으로 반환함."""
+    return [origin.strip() for origin in Settings().cors_allowed_origins.split(",") if origin.strip()]
+```
+
+### 3-8. 테스트 포인트
+- 서비스: 가짜 `OAuthProviderPort`·`TokenIssuerPort`·`MemberRepositoryPort` 주입 → 신규/기존 회원 분기,  
+  미설정 공급자 거절 검증
+- 표현 계층: `create_app(FakeAuthService(), ["http://localhost:3000"])` + `TestClient`  
+  → 콜백 `Location` 헤더(프론트엔드 절대 URL), state 불일치 400, 카카오 201/200 검증
+<!-- ENDIF -->
 
 ---
 

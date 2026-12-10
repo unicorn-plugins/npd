@@ -81,7 +81,7 @@ Agent 1~N: 각 서비스별 데이터베이스 설계
   - 예시: `user:session:abc123`, `product:catalog:PRD001`
 - **격리 원칙**: 각 서비스는 자신에게 할당된 database만 접근하며, 타 서비스 database 직접 참조 금지
 - **공통 데이터 접근**: 공통 영역(DB 0) 데이터가 필요한 경우에만 해당 database 접근 허용
-- **설정 예시**:
+- **설정 예시** (Java/Spring Boot 서비스):
 ```yaml
   # 서비스별 application.yml 설정
   spring:
@@ -91,6 +91,11 @@ Agent 1~N: 각 서비스별 데이터베이스 설계
         port: ${REDIS_PORT:6379}
         database: ${REDIS_DATABASE:1}  # 서비스별 할당된 DB 번호
 ```
+- **설정 예시** (Python 서비스 — `{BACKEND_STACK}`=Python/FastAPI인 백엔드 서비스, AI 서비스):  
+  - 동일한 환경변수(`REDIS_HOST`, `REDIS_PORT`, `REDIS_DATABASE`)를 사용
+  - 환경변수 로딩은 `app/infrastructure/settings.py`에서만 수행하고, `bootstrap.py`가 캐시 어댑터에 주입  
+    (`python-layered-architecture-guide.md` §5.5·§5.7)
+  - 비밀값(비밀번호 등)은 코드·설계서에 기재하지 않고 환경변수 이름만 명시
 
 ## 품질 기준
 

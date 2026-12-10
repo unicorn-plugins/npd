@@ -38,6 +38,7 @@ NPD 플러그인의 사용 가능한 명령어와 사용법을 즉시 출력함.
 | `/npd:design` | 설계 단계 AI 협업 (아키텍트·AI엔지니어) |
 | `/npd:develop` | 개발 단계 AI 협업 (백엔드·프론트엔드·AI엔지니어·QA) |
 | `/npd:deploy` | 수동 배포 단계 AI 협업 (DevOps 엔지니어) |
+| `/npd:deploy-compose` | 실습용 배포: VM 1대에 docker compose로 웹서버·전체 서비스 배포 (레지스트리·K8s 불필요) |
 | `/npd:cicd` | 자동 배포 단계 AI 협업 (DevOps 엔지니어) |
 | `/npd:design-physical-architecture` | 물리 아키텍처 설계 |
 
@@ -50,6 +51,7 @@ NPD 플러그인의 사용 가능한 명령어와 사용법을 즉시 출력함.
 3. /npd:design     → 설계
 4. /npd:develop    → 개발
 5. /npd:deploy     → 수동 배포
+5. /npd:deploy-compose → 실습용 VM 단일 배포 (deploy 대안)
 5. /npd:cicd       → 자동 배포
 ```
 

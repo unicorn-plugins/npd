@@ -33,6 +33,7 @@
 
 | 변수 | 가능한 값 | 판별 소스 | 결정 시점 |
 |------|-----------|-----------|----------|
+| BACKEND_STACK | JAVA, PYTHON | design 기록값 → 없으면 HighLevel 아키텍처 6.1.1 (아래 판별 절차) | Phase 0 시작 시 |
 | PLATFORM | REACT, VUE, FLUTTER | `docs/design/high-level-architecture.md` 기술스택 섹션 | Phase 1 / Step 4 (프론트엔드 초기화) 시작 시 |
 | FRONTEND_PORT | 3000 | PLATFORM에서 파생 (React/Vue/Flutter 모두 3000 통일) | PLATFORM 결정 직후 |
 | MOCK | SINGLE | `docker-compose.yml` Prism 서비스 수 | Phase 1 / Step 3 완료 후 |
@@ -54,7 +55,38 @@ AGENTS.md에서 `PLATFORM` 값을 읽지 못한 경우에만,
 - 복수 매칭 또는 매칭 없음 시 사용자에게 질문하여 결정
 - 결정된 `{PLATFORM}` 값은 이후 모든 가이드에서 조건 분기에 사용
 
+## 백엔드 스택 판별
+
+AGENTS.md의 `### develop > 지원 변수`에서 `BACKEND_STACK` 값을 읽지 못한 경우 아래 순서로 결정.
+
+1. `AGENTS.md > ## 워크플로우 진행상황 > ### design > BACKEND_STACK` 값 변환
+
+| design 기록값 | 판별 결과 |
+|---------------|-----------|
+| `Java/Spring Boot` | `JAVA` |
+| `Python/FastAPI` | `PYTHON` |
+
+2. design 기록값이 없으면(이전 버전 프로젝트) `docs/design/high-level-architecture.md` 6.1.1 백엔드 기술스택에서  
+   키워드 탐색
+
+| 키워드 | 판별 결과 |
+|--------|-----------|
+| Java, Spring Boot, Gradle | `JAVA` |
+| Python, FastAPI | `PYTHON` |
+
+3. 복수 매칭 또는 매칭 없음 시 사용자에게 질문하여 결정
+
+- AI 서비스는 `BACKEND_STACK`과 무관하게 항상 Python/FastAPI + Layered Architecture (DIP) 적용
+- 백엔드 가이드 중 파일 전체가 스택 전용인 4종은 파일 단위로 선택(나머지는 IF 블록 사용)
+
+| 용도 | JAVA | PYTHON |
+|------|------|--------|
+| 백엔드 환경 구성 | `backend-env-setup.md` | `backend-env-setup-python.md` |
+| 백엔드 API 구현 | `backend-api-dev.md` | `backend-api-dev-python.md` |
+| 백엔드-AI 연동 | `backend-ai-integration.md` | `backend-ai-integration-python.md` |
+| 실행 프로파일 | `run-profile.md` | `run-profile-python.md` |
+
 ## 산출물
 
-- `AGENTS.md > ### develop > 지원 변수`에 결정된 변수 값 저장 (PLATFORM, FRONTEND_PORT, MOCK, TEST_MODE 중 결정된 것)
+- `AGENTS.md > ### develop > 지원 변수`에 결정된 변수 값 저장 (BACKEND_STACK, PLATFORM, FRONTEND_PORT, MOCK, TEST_MODE 중 결정된 것)
 - 호출 가이드 문서의 IF/ELIF 블록 중 일치하는 분기만 실행

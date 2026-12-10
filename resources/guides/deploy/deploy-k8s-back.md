@@ -47,6 +47,7 @@
 ```
 
 ### 시스템명과 서비스명 확인
+<!-- IF BACKEND_STACK == JAVA -->
 settings.gradle에서 확인.
 - 시스템명: rootProject.name
 - 서비스명: include 'common'하위의 include문 뒤의 값임
@@ -61,6 +62,21 @@ include 'location-service'
 include 'ai-service'
 include 'trip-service'
 ```
+<!-- ELIF BACKEND_STACK == PYTHON -->
+AGENTS.md와 Python 실행 구성(`.run/*.run.xml`)에서 확인.
+- 시스템명: AGENTS.md의 `ROOT` 값
+- 서비스명: 프로젝트 루트 하위 디렉토리 중 `{서비스명}/.run/{서비스명}.run.xml`이 있고  
+  `type="PythonConfigurationType"`인 디렉토리명
+- AI 서비스는 실행 구성이 없어 자동 제외됨 (`deploy-k8s-ai.md`에서 배포)
+- 실행 구성을 찾지 못하면 `docs/develop/dev-plan.md`의 서비스 목록으로 보완
+- DB 사용 서비스: `{서비스명}/alembic.ini`가 있는 서비스 (마이그레이션 Job 작성 대상)
+
+확인 명령 (프로젝트 루트에서 실행)
+```bash
+grep -l 'type="PythonConfigurationType"' */.run/*.run.xml | cut -d/ -f1   # 서비스 목록
+ls */alembic.ini                                                         # DB 사용 서비스
+```
+<!-- ENDIF -->
 
 ### 매니페스트 작성 주의사항
 - namespace는 명시: {네임스페이스}값 이용
@@ -105,7 +121,12 @@ include 'trip-service'
   | GCP | (지정하지 않음) | `kubernetes.io/ingress.class: "gce"` | GKE Autopilot에 자동 내장 |
 
 - API Gateway 서비스가 없는 경우 Ingress에서 각 백엔드 서비스 연결
+<!-- IF BACKEND_STACK == JAVA -->
   - path: 각 서비스 별 Controller 클래스의 '@RequestMapping'과 클래스 내 메소드의 매핑정보를 읽어 지정
+<!-- ELIF BACKEND_STACK == PYTHON -->
+  - path: 각 서비스 `app/presentation/`의 경로 데코레이터(`@app.get`, `@router.post` 등)와  
+    `APIRouter(prefix=...)`·`include_router(prefix=...)` 정보를 읽어 지정
+<!-- ENDIF -->
   - pathType: Prefix
   - backend.service.name: {서비스명}
   - backend.service.port.number: 80
@@ -167,11 +188,90 @@ include 'trip-service'
   - configMapRef: 공통 ConfigMap 'cm-common'과 각 서비스 ConfigMap 'cm-{서비스명}'을 지정
   - secretRef: 공통 Secret 'secret-common'과 각 서비스 Secret 'secret-{서비스명}'을 지정
 - resources: {서비스 리소스}에서 해당 서비스의 CPU/메모리 값 적용
+<!-- IF BACKEND_STACK == JAVA -->
 - Probe:
   - Startup Probe: Actuator '/actuator/health'로 지정
   - Readiness Probe: Actuator '/actuator/health/rediness'로 지정
   - Liveness Probe: Actuator '/actuator/health/liveness'로 지정
   - initialDelaySeconds, periodSeconds, failureThreshold를 Probe에 맞게 적절히 지정
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- Probe:
+  - Startup·Readiness·Liveness Probe 모두 `httpGet` `path: /health`로 지정 (Actuator 경로 사용 금지)
+  - port: 컨테이너 실행 명령의 SERVER_PORT값
+  - `/health`는 백킹서비스 연결 없이 `{"status":"UP"}`을 응답하므로 세 Probe가 같은 경로를 사용함
+  - initialDelaySeconds, periodSeconds, failureThreshold를 Probe에 맞게 적절히 지정
+
+  예시) SERVER_PORT=8081인 user-service의 컨테이너 Probe 부분
+  ```yaml
+  containers:
+    - name: user-service
+      image: acrdigitalgarage01.azurecr.io/tripgen/user-service:latest
+      ports:
+        - containerPort: 8081
+      startupProbe:
+        httpGet:
+          path: /health
+          port: 8081
+        periodSeconds: 5
+        failureThreshold: 30
+      readinessProbe:
+        httpGet:
+          path: /health
+          port: 8081
+        periodSeconds: 10
+        failureThreshold: 3
+      livenessProbe:
+        httpGet:
+          path: /health
+          port: 8081
+        periodSeconds: 20
+        failureThreshold: 3
+  ```
+
+**마이그레이션 Job 매니페스트 작성 (DB 사용 서비스만): job-migrate-{서비스명}.yaml**
+- 대상: `{서비스명}/alembic.ini`가 있는 서비스. DB 미사용 서비스는 작성하지 않음
+- 목적: 테이블 생성·변경을 Deployment 기동 전에 1회만 실행 (레플리카 수와 무관)
+- name: migrate-{서비스명}
+- image: Deployment와 같은 이미지
+- command: `["python", "-m", "alembic", "upgrade", "head"]`
+- envFrom: Deployment와 동일 (cm-common, cm-{서비스명}, secret-common, secret-{서비스명})
+- imagePullSecrets: {ROOT}
+- restartPolicy: Never
+- backoffLimit: 2
+- ttlSecondsAfterFinished: 600 (완료 10분 후 자동 삭제)
+- Probe는 지정하지 않음 (1회 실행 후 종료)
+
+예시) user-service 마이그레이션 Job
+```yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate-user-service
+  namespace: tripgen
+spec:
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 600
+  template:
+    spec:
+      restartPolicy: Never
+      imagePullSecrets:
+        - name: tripgen
+      containers:
+        - name: migrate
+          image: acrdigitalgarage01.azurecr.io/tripgen/user-service:latest
+          imagePullPolicy: Always
+          command: ["python", "-m", "alembic", "upgrade", "head"]
+          envFrom:
+            - configMapRef:
+                name: cm-common
+            - configMapRef:
+                name: cm-user-service
+            - secretRef:
+                name: secret-common
+            - secretRef:
+                name: secret-user-service
+```
+<!-- ENDIF -->
 
 ### 배포 실행 및 결과 작성
 - 배포 검증 결과
@@ -193,11 +293,37 @@ include 'trip-service'
     ```
     kubectl get ns {네임스페이스}
     ```
+<!-- IF BACKEND_STACK == JAVA -->
 - 매니페스트 적용 실행
   ```
   kubectl apply -f deployment/k8s/common
   kubectl apply -f deployment/k8s/{서비스명}
   ```
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- 매니페스트 적용 실행
+  - 적용 순서: ConfigMap·Secret → 마이그레이션 Job → Job 완료 대기 → Deployment·Service
+  - DB 미사용 서비스는 Job 단계 없이 `kubectl apply -f deployment/k8s/{서비스명}` 실행
+  - Job의 Pod 템플릿은 변경할 수 없으므로 재배포 시 기존 Job을 삭제한 뒤 다시 적용함
+  ```
+  kubectl apply -f deployment/k8s/common
+
+  # DB 사용 서비스: ConfigMap·Secret 적용 후 마이그레이션 Job 실행
+  kubectl apply -f deployment/k8s/{서비스명}/cm-{서비스명}.yaml \
+    -f deployment/k8s/{서비스명}/secret-{서비스명}.yaml
+  kubectl delete job migrate-{서비스명} -n {네임스페이스} --ignore-not-found
+  kubectl apply -f deployment/k8s/{서비스명}/job-migrate-{서비스명}.yaml
+  kubectl wait --for=condition=complete job/migrate-{서비스명} -n {네임스페이스} --timeout=180s
+
+  # Job 완료 후 나머지(Deployment·Service) 적용. 이미 적용된 Job은 변경 없음(unchanged)으로 처리됨
+  kubectl apply -f deployment/k8s/{서비스명}
+  ```
+  - `kubectl wait`가 실패·타임아웃이면 Deployment를 적용하지 않고 원인 확인
+    ```
+    kubectl logs job/migrate-{서비스명} -n {네임스페이스}
+    kubectl describe job migrate-{서비스명} -n {네임스페이스}
+    ```
+  - Job은 완료 10분 후 자동 삭제되므로 완료 결과는 `kubectl wait` 직후 기록
+<!-- ENDIF -->
 - 객체 생성 확인 실행
 
 ### Nginx Web Server Proxy 설정
@@ -282,6 +408,9 @@ Web Server VM에 SSH 접속하여 아래 절차를 수행한다:
 - 사전확인 실행 결과
 - 매니페스트 적용 실행 결과
 - 객체 생성 확인 결과
+<!-- IF BACKEND_STACK == PYTHON -->
+- 마이그레이션 Job 실행 결과 (서비스별 `kubectl wait` 결과, 실패 시 `kubectl logs` 내용)
+<!-- ENDIF -->
 
 ## 품질 기준
 
@@ -299,7 +428,16 @@ Web Server VM에 SSH 접속하여 아래 절차를 수행한다:
 - [ ] Ingress host가 `api.{SSL_DOMAIN}` 형식인지 확인
 - [ ] ingressClassName이 CLOUD에 맞게 설정되었는지 확인 (AWS: `alb`, Azure: `webapprouting.kubernetes.azure.com`, GCP: annotation `gce`)
 - [ ] Ingress 매니페스트의 각 서비스 backend.service.port.number와 Service 매니페스트의 port가 "80"으로 동일한가?
+<!-- IF BACKEND_STACK == JAVA -->
 - [ ] Ingress의 path는 각 서비스 별 Controller 클래스의 '@RequestMapping'과 클래스 내 메소드의 매핑정보를 읽어 지정했는가?
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- [ ] Ingress의 path는 각 서비스 `app/presentation/`의 라우터 prefix와 경로 데코레이터를 읽어 지정했는가?
+- [ ] Startup·Readiness·Liveness Probe가 모두 `/health` 경로이고 port가 SERVER_PORT값인가? (`/actuator` 미사용)
+- [ ] DB 사용 서비스(`alembic.ini` 보유)마다 `job-migrate-{서비스명}.yaml`을 작성했는가?
+- [ ] Job의 image·envFrom·imagePullSecrets가 Deployment와 동일한가?
+- [ ] Job에 `restartPolicy: Never`, `backoffLimit: 2`, `ttlSecondsAfterFinished: 600`을 지정했는가?
+- [ ] `kubectl wait --for=condition=complete`로 Job 완료를 확인한 뒤 Deployment를 적용했는가?
+<!-- ENDIF -->
 - [ ] 보안이 필요한 환경변수는 Secret 매니페스트로 지정했는가?
 - [ ] REDIS_DATABASE는 각 서비스마다 다르게 지정했는가?
 - [ ] ConfigMap과 Secret은 'env'대신에 'envFrom'을 사용하였는가?

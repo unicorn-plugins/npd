@@ -11,7 +11,7 @@ Mock API 연동이 완성된 상태로 실제 백엔드 전환을 준비한다.
 
 | 산출물 | 파일 경로 | 활용 방법 |
 |--------|----------|----------|
-| 프로토타입 | `docs/plan/design/uiux/prototype/` | 화면 구조·컴포넌트 구현 기준 |
+| 프로토타입 | `{PROTOTYPE_DIR}/` (dev-plan.md에 기록된 최종본 디렉토리, 하위 모든 파일) | 화면 구조·컴포넌트 구현 기준 |
 | OpenAPI 명세 | `docs/design/api/*.yaml` | Prism Mock 데이터 자동 생성 기준 |
 | 종합 개발 계획서 | `docs/develop/dev-plan.md` | 페이지 우선순위(섹션 5) |
 | 프론트엔드 프로젝트 골격 | `frontend/` | `frontend-env-setup-react.md` 산출물 |
@@ -53,7 +53,7 @@ Mock API 연동이 완성된 상태로 실제 백엔드 전환을 준비한다.
 
 | 파일 | 파악할 내용 |
 |------|-----------|
-| `프로토타입(docs/plan/design/uiux/prototype/)` | 화면 목록, 컴포넌트 구성, 인터랙션, 페이지별 API 연동 포인트 |
+| `프로토타입({PROTOTYPE_DIR}/)` | 화면 목록, 컴포넌트 구성, 인터랙션, 페이지별 API 연동 포인트 |
 | `docs/develop/dev-plan.md` 섹션 5 | 페이지 목록, 구현 우선순위 |
 | `docs/design/api/*.yaml` | 엔드포인트, 요청/응답 스키마 |
 
@@ -213,8 +213,8 @@ python {NPD_PLUGIN_DIR}/resources/tools/customs/general/generate_image.py \
 프로토타입의 공통 파일(common.js, common.css 등)을 분석하여 공통 컴포넌트/위젯 목록을 작성한다.
 
 절차:
-1. `prototype/common.js` (또는 동등 파일)에서 정의된 웹 컴포넌트(Custom Elements) 목록 추출
-2. `prototype/common.css` (또는 동등 파일)에서 공통 UI 패턴(toggle switch, card, badge 등) 식별
+1. `{PROTOTYPE_DIR}/common.js` (또는 동등 파일)에서 정의된 웹 컴포넌트(Custom Elements) 목록 추출
+2. `{PROTOTYPE_DIR}/common.css` (또는 동등 파일)에서 공통 UI 패턴(toggle switch, card, badge 등) 식별
 3. 각 공통 요소를 프레임워크 컴포넌트로 매핑
 
 산출물:
@@ -521,7 +521,7 @@ export function useCreateUser() {
 |----------|---------|
 | 이 페이지의 설명 | `docs/develop/dev-plan.md` 섹션 5 |
 | 사용하는 API 엔드포인트 | `docs/design/api/*.yaml` |
-| 화면 구성 및 인터랙션 | `프로토타입(docs/plan/design/uiux/prototype/)` |
+| 화면 구성 및 인터랙션 | `프로토타입({PROTOTYPE_DIR}/)` |
 | 요청/응답 스키마 | `docs/design/api/*.yaml` |
 
 #### 4.2 페이지/화면 구현 패턴

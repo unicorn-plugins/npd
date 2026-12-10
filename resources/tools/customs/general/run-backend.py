@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-IntelliJ Gradle 실행 프로파일(.run.xml) 기반 Spring Boot 서비스 실행기
+IntelliJ/PyCharm 실행 프로파일(.run.xml) 기반 백엔드 서비스 실행기
 
-IntelliJ의 .run/*.run.xml 파일을 파싱하여 환경변수를 추출하고
-./gradlew {service}:bootRun 명령을 실행합니다.
+.run/*.run.xml 파일을 파싱하여 환경변수를 추출하고 실행 구성 유형에 맞는 명령을 실행합니다.
+  - GradleRunConfiguration (Java/Spring Boot): ./gradlew {service}:bootRun
+  - PythonConfigurationType (Python/FastAPI): {서비스}/.venv의 python으로 SCRIPT_NAME 실행
+    (예: {service}/run_api.py, MODULE_MODE=true 이면 python -m {SCRIPT_NAME})
 로그는 {config-dir}/logs/{service-name}.log 에 저장됩니다.
 
 Usage:
@@ -30,6 +32,7 @@ Usage:
 import argparse
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -53,7 +56,9 @@ def parse_run_xml(xml_path: Path) -> dict:
     Returns:
         {
             'name': str,           # 서비스 이름 (configuration name 속성)
+            'kind': str,           # 'gradle' 또는 'python'
             'tasks': list[str],    # Gradle 태스크 목록 (예: ['auth:bootRun'])
+            'python': dict,        # Python 실행 정보 (kind == 'python' 일 때만 값 존재)
             'env': dict[str, str], # 환경변수 원본 값 (${VAR} 미확장)
             'xml_path': Path,
         }
@@ -69,6 +74,9 @@ def parse_run_xml(xml_path: Path) -> dict:
         raise ValueError(f"<configuration> 요소를 찾을 수 없습니다: {xml_path}")
 
     service_name = config.get('name', xml_path.stem.replace('.run', ''))
+
+    if config.get('type') == 'PythonConfigurationType':
+        return _parse_python_config(config, service_name, xml_path)
 
     # 환경변수 추출: <option name="env"><map><entry key="..." value="..." />
     env = {}
@@ -91,7 +99,49 @@ def parse_run_xml(xml_path: Path) -> dict:
 
     return {
         'name': service_name,
+        'kind': 'gradle',
         'tasks': tasks,
+        'python': {},
+        'env': env,
+        'xml_path': xml_path,
+    }
+
+
+def _parse_python_config(config, service_name: str, xml_path: Path) -> dict:
+    """
+    PyCharm Python 실행 구성(PythonConfigurationType)을 파싱합니다.
+
+    읽는 항목:
+        <envs><env name="..." value="..." /></envs>  환경변수
+        SCRIPT_NAME        실행 스크립트 경로 또는 모듈 이름
+        MODULE_MODE        true 이면 python -m 으로 실행
+        PARAMETERS         스크립트 인자
+        WORKING_DIRECTORY  작업 디렉토리
+        SDK_HOME           인터프리터 경로 (없거나 존재하지 않으면 .venv 탐색)
+    """
+    env = {}
+    envs = config.find('envs')
+    if envs is not None:
+        for entry in envs.findall('env'):
+            key = entry.get('name')
+            if key:
+                env[key] = entry.get('value', '')
+
+    def option(name: str) -> str:
+        node = config.find(f'option[@name="{name}"]')
+        return node.get('value', '') if node is not None else ''
+
+    return {
+        'name': service_name,
+        'kind': 'python',
+        'tasks': [],
+        'python': {
+            'script': option('SCRIPT_NAME'),
+            'module_mode': option('MODULE_MODE').lower() == 'true',
+            'parameters': option('PARAMETERS'),
+            'working_dir': option('WORKING_DIRECTORY'),
+            'sdk_home': option('SDK_HOME'),
+        },
         'env': env,
         'xml_path': xml_path,
     }
@@ -171,6 +221,67 @@ def find_gradlew(config_dir: Path) -> list:
             f"gradlew를 찾을 수 없습니다: {config_dir}\n"
             f"프로젝트 루트에 Gradle wrapper가 존재하는지 확인하세요."
         )
+
+
+# ─────────────────────────────────────────────
+# Python 실행기 탐색
+# ─────────────────────────────────────────────
+
+def _expand_project_dir(value: str, config_dir: Path) -> str:
+    """$PROJECT_DIR$ 를 프로젝트 루트 절대 경로로 치환합니다."""
+    return value.replace('$PROJECT_DIR$', str(config_dir))
+
+
+def find_python(python_info: dict, work_dir: Path) -> str:
+    """
+    Python 서비스 실행용 인터프리터 경로를 반환합니다.
+
+    우선순위:
+      1. 작업 디렉토리의 가상환경 (.venv/Scripts/python.exe 또는 .venv/bin/python)
+      2. SDK_HOME 경로 (존재하는 경우)
+      3. 현재 실행 중인 Python (sys.executable)
+    """
+    if sys.platform == "win32":
+        venv_python = work_dir / '.venv' / 'Scripts' / 'python.exe'
+    else:
+        venv_python = work_dir / '.venv' / 'bin' / 'python'
+    if venv_python.exists():
+        return str(venv_python)
+
+    sdk_home = python_info.get('sdk_home', '')
+    if sdk_home and Path(sdk_home).exists():
+        return sdk_home
+
+    print(f"  [WARN] 가상환경(.venv)을 찾지 못해 현재 Python을 사용합니다: {sys.executable}",
+          file=sys.stderr)
+    return sys.executable
+
+
+def build_python_command(service_info: dict, config_dir: Path) -> tuple:
+    """
+    Python 실행 구성으로 실행 명령과 작업 디렉토리를 만듭니다.
+
+    Returns:
+        (cmd: list[str], cwd: Path)
+    """
+    info = service_info['python']
+    name = service_info['name']
+    script = _expand_project_dir(info.get('script', ''), config_dir)
+    if not script:
+        raise ValueError(f"'{name}': SCRIPT_NAME 이 비어 있습니다.")
+
+    work_dir_raw = _expand_project_dir(info.get('working_dir', ''), config_dir)
+    work_dir = Path(work_dir_raw) if work_dir_raw else config_dir / name
+    if not work_dir.is_dir():
+        raise FileNotFoundError(f"'{name}': 작업 디렉토리를 찾을 수 없습니다: {work_dir}")
+
+    python = find_python(info, work_dir)
+    params = shlex.split(_expand_project_dir(info.get('parameters', ''), config_dir))
+    if info.get('module_mode'):
+        cmd = [python, '-m', script] + params
+    else:
+        cmd = [python, script] + params
+    return cmd, work_dir
 
 
 # ─────────────────────────────────────────────
@@ -379,15 +490,18 @@ def start_service(service_info: dict, config_dir: Path, log_file: str = None) ->
     name = service_info['name']
     tasks = service_info['tasks']
 
-    if not tasks:
+    if service_info['kind'] == 'gradle' and not tasks:
         raise ValueError(f"'{name}': taskNames 가 비어 있습니다.")
 
     # 기존 프로세스 중지
     if not stop_service(service_info, config_dir):
         raise RuntimeError(f"'{name}': 기존 프로세스 종료에 실패하여 시작할 수 없습니다.")
 
-    gradlew_cmd = find_gradlew(config_dir)
-    cmd = gradlew_cmd + tasks
+    if service_info['kind'] == 'python':
+        cmd, cwd = build_python_command(service_info, config_dir)
+    else:
+        cmd = find_gradlew(config_dir) + tasks
+        cwd = config_dir
     env = build_process_env(service_info['env'], config_dir)
 
     # 로그 디렉토리/파일 결정
@@ -404,7 +518,7 @@ def start_service(service_info: dict, config_dir: Path, log_file: str = None) ->
     proc = subprocess.Popen(
         cmd,
         env=env,
-        cwd=str(config_dir),
+        cwd=str(cwd),
         stdout=lf,
         stderr=subprocess.STDOUT,
     )
@@ -420,7 +534,7 @@ def start_service(service_info: dict, config_dir: Path, log_file: str = None) ->
 
 def main():
     parser = argparse.ArgumentParser(
-        description="IntelliJ Gradle 실행 프로파일 기반 Spring Boot 서비스 실행기",
+        description="IntelliJ/PyCharm 실행 프로파일 기반 백엔드 서비스 실행기 (Gradle·Python)",
         epilog=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -493,8 +607,11 @@ def main():
             try:
                 info = parse_run_xml(xml_file)
                 port = info['env'].get('SERVER_PORT', '?')
-                tasks = ', '.join(info['tasks']) or '(없음)'
-                print(f"  %-20s port=%-6s task=%s" % (info['name'], port, tasks))
+                if info['kind'] == 'python':
+                    target = 'python ' + (info['python'].get('script') or '(없음)')
+                else:
+                    target = ', '.join(info['tasks']) or '(없음)'
+                print(f"  %-20s port=%-6s run=%s" % (info['name'], port, target))
             except ValueError as e:
                 print(f"  [파싱 오류] {xml_file.name}: {e}")
         return
@@ -505,7 +622,7 @@ def main():
             xml_path = find_service_xml(config_dir, args.service)
             service_info = parse_run_xml(xml_path)
             start_service(service_info, config_dir, args.log_file)
-        except (FileNotFoundError, ValueError) as e:
+        except (FileNotFoundError, ValueError, RuntimeError) as e:
             print(f"오류: {e}", file=sys.stderr)
             sys.exit(1)
         return
@@ -530,7 +647,7 @@ def main():
                 service_info = parse_run_xml(xml_file)
                 proc = start_service(service_info, config_dir)
                 started.append((service_info['name'], proc))
-            except (ValueError, OSError) as e:
+            except (ValueError, OSError, RuntimeError) as e:
                 print(f"[SKIP] {xml_file.name}: {e}", file=sys.stderr)
 
             if args.delay > 0 and i < len(xml_files) - 1:

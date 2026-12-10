@@ -210,22 +210,100 @@ LLM이 외부 도구를 호출해야 하는 기능에 대해 설계합니다.
 **2.2.6 MCP (Model Context Protocol) 설계** (해당 시)
 
 표준화된 도구 연동이 필요한 경우 MCP 아키텍처를 설계합니다.
+기준 명세는 **MCP 2026-07-28 개정판**이며, 개정 전 방식(세션·핸드셰이크 기반)으로 설계하지 않습니다.  
+
+**MCP 적용 판단**
+- 적용: 같은 도구·데이터를 여러 AI 앱·에이전트가 공유하거나, 도구·데이터 제공처가 계속 늘어나는 경우  
+  (제공처마다 연동 코드를 따로 두지 않고 `tools/list`·`tools/call` 등 표준 요청으로 통일)
+- 미적용: 단일 AI 서비스 내부에서만 쓰는 소수 도구 → 2.2.5 Function Calling으로 직접 연동
 
 ```
 [MCP 설계 항목]
-- 아키텍처: Host-Client-Server 구조
-- 전송 방식: Stdio / SSE / Streamable HTTP
-- Primitives: Tools, Resources, Prompts 정의
-- MCP 서버 목록: {서버명, 제공 도구, 프로토콜}
-- 인증/인가: OAuth 2.1 적용 여부
-- 프로토콜: JSON-RPC 2.0
+- 구성: 호스트(사용자 앱) - 클라이언트(호스트 내부, 서버와 1:1 연결) - 서버(Tools·Resources·Prompts 제공)
+- 프로토콜: JSON-RPC 2.0, 프로토콜 버전 2026-07-28
+- 전송 방식:
+  - stdio: 같은 컴퓨터. 클라이언트가 서버 프로세스를 실행하고 stdin/stdout으로 통신 (로컬 도구)
+  - Streamable HTTP: 원격 서버. 단일 엔드포인트(예: /mcp)에 POST, 응답은 JSON 1회 또는 SSE 스트림
+- 무상태 요청 (2026-07-28 핵심 변경):
+  - initialize 핸드셰이크·Mcp-Session-Id 세션 없음. 요청 하나만으로 처리 가능하게 설계
+  - 요청마다 params._meta에 protocolVersion, clientCapabilities, clientInfo 포함 (로그 필요 시 logLevel)
+  - 서버 다중화 시 세션 고정(sticky session) 불필요 → 서버 수 증설로 처리량 확장
+  - 끊김 복구(Last-Event-ID 재개) 없음 → 클라이언트는 새 요청으로 재시도 (재시도 안전성 고려)
+- 서버 정보 확인: server/discover 서버 구현 필수(MUST), 클라이언트 호출은 선택
+  (응답: supportedVersions, capabilities, serverInfo, 캐시 힌트)
+- 서버 기능(Primitives):
+  - Tools: 실행 가능한 도구. 모델이 도구·입력값 제안 → 호스트 앱이 실행 여부 판단
+  - Resources: URI로 읽는 데이터·문서. 호스트 앱이 참조 자료 선택
+  - Prompts: 입력값을 받아 메시지를 만드는 템플릿. 호스트 앱이 선택하고 입력값 지정
+- MCP 서버 목록: {서버명, 전송 방식, 제공 Tools/Resources/Prompts, 인증 방식, 캐시 힌트}
+- 캐시 힌트: 목록·읽기 결과에 ttlMs(유효 시간, 밀리초)와 cacheScope(public / private) 지정
+  - 적용 대상: server/discover, tools/list, prompts/list, resources/list, resources/templates/list, resources/read
+  - 사용자별 데이터는 private, 모든 사용자 공통 데이터만 public
+  - 도구 목록 정렬 순서를 일정하게 유지 (클라이언트 캐시·LLM 프롬프트 캐시 적중률 향상)
 - 고급 기능:
-  - Sampling: 서버가 클라이언트를 통해 LLM 호출 요청
-  - Elicitation: 서버가 사용자에게 추가 정보 요청
-  - Roots: 파일 시스템 루트 경로 제한
-- SDK: MCP Python SDK (mcp[cli])
-- 인증/인가 상세: OAuth 2.1 플로우 적용 방식
+  - MRTR(Multi Round-Trip Requests): 서버가 추가 입력이 필요하면 결과 대신
+    resultType=input_required, inputRequests(예: elicitation/create 폼), requestState를 응답
+    → 클라이언트가 입력을 채워 새 JSON-RPC id로 재요청 (inputResponses + requestState)
+    - 사용 범위: tools/call, resources/read, prompts/get 에서만
+    - requestState: 클라이언트는 열어보지 않고 그대로 반환. 서버는 서명·암호화로 변조를, 만료 시간으로 재사용을 방지
+    - 클라이언트 재요청 횟수 상한 지정 (무한 반복 방지)
+  - 변경 알림 구독: subscriptions/listen 요청 하나로 스트림 유지
+    - 구독 필터: toolsListChanged, promptsListChanged, resourcesListChanged, resourceSubscriptions(지정 URI)
+    - 알림에는 변경 사실만 담김 → 수신 측이 tools/list, resources/read 등으로 재조회
+  - 진행률·로그: 요청 단위 옵트인. 해당 요청의 응답 흐름으로만 전달 (구독 스트림과 별개)
+    - 진행률: 호출마다 progressToken 지정 / 로그: _meta의 logLevel 지정
+    - Python SDK v2의 서버 측 로그 헬퍼(`ctx.info` 등)는 폐지 예고(SEP-2577) → 서버 로그는 표준 logging,  
+      클라이언트에 보일 상태는 진행률로 전달
+  - Tasks 확장(공식 확장, SEP-2663): 수분 이상 작업, 사람 승인 대기, 연결이 자주 끊기는 환경
+    - tools/call 즉시 taskId 반환 → tasks/get으로 상태·결과 조회
+    - 클라이언트·서버 양쪽이 지원을 선언해야 사용. 적용 전 사용 SDK의 지원 여부 확인
+- 인증/인가: 2.2.6.2 참조
+- SDK: MCP Python SDK v2 — 서버 MCPServer, 클라이언트 Client
+  - initialize 호출 없음. v1 API(FastMCP, ClientSession) 사용 금지 (v2에서 import 실패)
+  - 도구·리소스·프롬프트 스키마는 타입 힌트와 docstring에서 자동 생성 → 함수 docstring이 곧 도구 설명
+- 호스트 앱 클라이언트 운용: 사용자 세션마다 Client 하나를 유지하여 캐시 재사용
+  - 요청마다 새 Client 생성 금지 (캐시가 매번 사라져 모든 요청이 서버로 전달됨)
+  - 로그아웃·유휴 만료 시 해당 Client 종료
+- Layered(DIP) 배치 (2.7 참조):
+  - 자체 MCP 서버: presentation 진입점(mcp_server.py). 업무 로직은 application 서비스를 호출
+  - 외부 MCP 서버 호출: application에 포트 정의 → infrastructure 어댑터가 MCP Client로 구현
 ```
+
+**2.2.6.1 폐지 예고(Deprecated) 기능 대체** — 명세에는 남아 있으나 신규 설계에서는 대체 방법을 사용
+
+| 폐지 예고 기능 | 대체 방법 |
+|---------------|----------|
+| Roots (roots/list) | 도구 인자, 리소스 URI 또는 서버 설정으로 전달 |
+| Sampling (sampling/createMessage) | LLM 제공사 API에 직접 연동 |
+| Logging (logging/setLevel) | 요청 _meta의 logLevel. stdio는 stderr, 관측은 OpenTelemetry |
+| 구형 HTTP+SSE 전송 | Streamable HTTP |
+| OAuth 동적 등록(DCR) | CIMD. 구형 인가 서버 호환 시에만 DCR 유지 |
+| initialize 핸드셰이크, ping | 제거. 요청마다 _meta 동봉, 필요 시 server/discover |
+| resources/subscribe + GET 스트림 | subscriptions/listen |
+
+- 서버가 클라이언트에게 묻던 요청(sampling, roots)은 MRTR 응답의 inputRequests 항목으로 표현
+- elicitation/create는 유지되며 MRTR의 대표 사례임
+
+**2.2.6.2 인증/인가 설계** (HTTP 전송 시, 적용 여부는 선택)
+
+MCP 표준 인증·인가 방식은 OAuth 2.1임. MCP 서버는 받은 Bearer 토큰만 검증하므로(JWT 로컬 검증 또는 인가 서버 확인)  
+아래 클라이언트 유형을 한 서버에 함께 연결할 수 있음.
+
+| 클라이언트 유형 | 토큰 발급 흐름 | 실행 위치 | 사용 예 |
+|----------------|---------------|----------|--------|
+| Public Client (secret 보관 불가) | 인가 코드 + PKCE (사용자 로그인) | 사용자 PC, 브라우저 | 데스크톱 AI 앱, IDE 플러그인 |
+| Confidential Client (secret 보관 가능) | 인가 코드 + PKCE + client secret (사용자 로그인) | 서버(VM, 컨테이너) | 사용자가 로그인하는 웹 서비스 |
+| Client Credentials (공식 확장) | client_id + client_secret으로 토큰 발급 (사용자 없음) | 서버(VM, 컨테이너) | 서비스 간 호출, 배치 작업 |
+
+- 2026-07-28 변경 사항 반영  
+  - 인가 응답에 iss가 오면 클라이언트가 반드시 발급자 검증 (RFC 9207)
+  - 신규 연동은 CIMD(Client ID Metadata Documents) 권장: 앱 정보 문서의 HTTPS 주소를 client_id로 사용  
+    문서에 client_id(문서 자신의 주소), client_name, redirect_uris 기재. 인가 서버가 문서를 읽어 앱 정보 검증
+  - client_id 사전 등록이 가능하면 사전 등록 값 사용, 불가하면 CIMD 사용
+  - 구형 인가 서버에서 DCR을 쓰는 경우 application_type 지정 필수
+  - client_id·secret은 발급한 인가 서버에만 사용. 인가 서버가 바뀌면 다시 등록
+- 내부 JWT(자체 발급) 방식은 프로토타입·내부 시스템 한정. 운영 HTTP 인가는 OAuth 2.1 기반 명세 준수
+- 설계서 기재 항목: 클라이언트 유형, 인가 서버, 토큰 검증 방식(로컬 JWT / 인가 서버 확인), 스코프, 토큰 만료·갱신 방식
 
 **2.2.7 MAS (Multi-Agent System) 설계** (해당 시)
 
@@ -422,30 +500,39 @@ AI 서비스가 제공하는 내부 API를 설계합니다.
 #### 2.7 AI 서비스 구조 설계
 
 AI 서비스의 내부 디렉토리 구조와 컴포넌트를 설계합니다.
+구조는 `{NPD_PLUGIN_DIR}/resources/references/python-layered-architecture-guide.md`(Layered + DIP)를 따릅니다.  
+
+- 외부 기술(LLM SDK, LangChain·LangGraph, 벡터 DB, HTTP 클라이언트)은 `infrastructure`에만 배치
+- `application`은 포트(Protocol)와 업무 흐름만 소유하며 외부 기술을 import하지 않음
+- 구현체 선택(예: LLM 제공자 전환)은 `bootstrap.py`에서만 수행
+- 파일이 커지면 계층 폴더 안에서 파일을 나누고, 계층 폴더 자체는 새로 만들지 않음
 
 ```
 [서비스 구조 예시]
 {service-name}/
-├── main.py                    # 앱 진입점
-├── routers/                   # API 라우터
-├── services/                  # 비즈니스 로직
-├── clients/                   # 외부 API 클라이언트 (LLM, 벡터 DB 등)
-├── models/                    # 요청/응답 모델 (Pydantic 등)
-├── prompts/                   # 프롬프트 템플릿 로더
-├── cache/                     # 응답 캐시
-├── fallback/                  # 폴백 로직
-├── rag/                       # RAG 파이프라인 (해당 시)
-│   ├── indexer.py
-│   ├── retriever.py
-│   └── embeddings.py
-├── tools/                     # Function Calling 도구 정의 (해당 시)
-├── agents/                    # MAS 에이전트 정의 (해당 시)
-├── workflows/                 # LangGraph 워크플로우 (해당 시)
-├── mcp_server/                # MCP 서버 (해당 시)
-├── multimodal/                # VLM/STT/TTS 처리 (해당 시)
-├── conversation/              # 멀티턴 대화 관리 (해당 시)
-├── external/                  # 외부 데이터 소스 (웹검색 등, 해당 시)
-└── config.py                  # 설정
+├── app/
+│   ├── domain/                    # 순수 업무 규칙 (외부 의존 없음)
+│   ├── application/
+│   │   ├── models.py              # 요청·응답·오류 DTO (pydantic)
+│   │   ├── ports.py               # LanguageModelPort, CachePort, RetrieverPort 등
+│   │   └── services.py            # AI 업무 흐름, 폴백 분기, 멀티턴 대화 흐름
+│   ├── infrastructure/
+│   │   ├── {provider}_gateway.py  # LanguageModelPort 구현 (프롬프트 조합·구조화 출력 포함)
+│   │   ├── prompts.py             # 프롬프트 템플릿 로더
+│   │   ├── cache_repository.py    # CachePort 구현 (AI 응답 캐시)
+│   │   ├── rag_*.py               # RetrieverPort 등 구현: 인덱서·리트리버·임베딩 (해당 시)
+│   │   ├── tools.py               # Function Calling 도구 어댑터 (해당 시)
+│   │   ├── mcp_*_client.py        # 외부 MCP 서버 호출 어댑터 — MCP Client로 포트 구현 (해당 시)
+│   │   ├── graph.py               # LangGraph 워크플로우·MAS 에이전트 — {이름}GraphPort 구현 (해당 시)
+│   │   ├── multimodal_*.py        # VLM/STT/TTS 어댑터 (해당 시)
+│   │   ├── external_*.py          # 외부 데이터 소스 어댑터 (웹검색 등, 해당 시)
+│   │   └── settings.py            # 환경변수·.env 설정 로딩
+│   ├── presentation/
+│   │   ├── api.py                 # FastAPI 진입점 — create_app(service=None)
+│   │   └── mcp_server.py          # MCP 서버 진입점 — MCPServer(SDK v2) (해당 시)
+│   └── bootstrap.py               # 구현체 생성·주입 (조립 지점)
+├── tests/                         # 가짜 포트 주입 테스트
+└── run_api.py                     # 실행 진입 스크립트 (presentation 또는 bootstrap만 호출)
 ```
 
 #### 2.8 HighLevel 아키텍처 일치성 검증
@@ -457,6 +544,8 @@ AI 서비스 설계가 기존 산출물과 일치하는지 검증합니다.
 | 기존 산출물 항목 | 본 설계서 구현 | 일치 여부 |
 |---------------|-------------|:--------:|
 ```
+
+- 2.7 구조가 `python-layered-architecture-guide.md` §7 DIP 위반 신호에 해당하지 않는지 함께 확인
 
 ### 3. 검토
 
@@ -511,9 +600,12 @@ AI 서비스 설계가 기존 산출물과 일치하는지 검증합니다.
 ### 7.1 도구 정의 및 호출 패턴
 ### 7.2 Provider별 구현 방식
 
-## 8. MCP 설계 (해당 시)
-### 8.1 MCP 서버 정의 (Tools, Resources, Prompts)
-### 8.2 전송 방식 및 인증
+## 8. MCP 설계 (해당 시, MCP 2026-07-28 기준)
+### 8.1 MCP 적용 범위 및 서버 목록 (전송 방식, 무상태 요청, server/discover)
+### 8.2 서버 기능 정의 (Tools, Resources, Prompts, 캐시 힌트)
+### 8.3 고급 기능 (MRTR, 변경 알림 구독, 진행률·로그, Tasks 확장)
+### 8.4 인증·인가 (클라이언트 유형, OAuth 2.1 흐름, CIMD)
+### 8.5 폐지 예고 기능 대체 확인
 
 ## 9. MAS 설계 (해당 시)
 ### 9.1 에이전트 정의 및 아키텍처 패턴
@@ -559,6 +651,7 @@ AI 서비스 설계가 기존 산출물과 일치하는지 검증합니다.
 - [ ] 모니터링 지표와 Alert 기준이 정의됨
 - [ ] HighLevel 아키텍처 정의서와 일치성 검증 완료
 - [ ] RAG/FC/MCP/MAS 해당 시 설계 포함
+- [ ] MCP 설계가 2026-07-28 명세 기준임 (무상태 요청, server/discover 구현, 폐지 예고 기능 미사용, SDK v2)
 - [ ] 멀티턴 대화 설계 포함 (해당 시)
 - [ ] 멀티모달 AI 설계 포함 (VLM/PDF/STT/TTS — 해당 시)
 - [ ] 외부 데이터 소스 통합 설계 포함 (웹검색/YouTube — 해당 시)

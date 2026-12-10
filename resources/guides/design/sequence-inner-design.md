@@ -38,11 +38,27 @@
   - **데이터 레이어**: Repository, Cache, External API 접근
   - **인프라 레이어**: 메시지 큐, 이벤트, 로깅 등
   - **AI 서비스 레이어** (AI Pipeline 서비스 해당 시 — ai-engineer가 직접 설계):
-    - Python/FastAPI 기반 내부 구조: Router → PromptBuilder → LLMClient → ResponseParser
-    - AI 특유 참여자: PromptBuilder, LLMClient(외부 LLM API), ResponseParser, Cache(AI 응답 캐시)
+    - Python Layered(DIP) 기반 내부 구조: Router → AIService → 포트(`LanguageModelPort`·`CachePort` 등) → 어댑터
+    - AI 특유 참여자: `LanguageModelPort`(Gateway 어댑터, 외부 LLM API 호출), `CachePort`(AI 응답 캐시),  
+      `RetrieverPort`·`{이름}GraphPort`(RAG·LangGraph 사용 시)
+    - 프롬프트 조합·응답 파싱은 Gateway 어댑터 내부 처리로 Note에 기술
     - 비동기 LLM 호출과 스트리밍 응답 처리 표현
+- **Python 서비스 계층 매핑** (Python 적용 대상: `{BACKEND_STACK}`=Python/FastAPI인 백엔드 서비스와 모든 AI 서비스)
+
+  | 레이어 | Python Layered(DIP) 참여자 |
+  |--------|---------------------------|
+  | API 레이어 | presentation 경로 함수(Router) |
+  | 비즈니스 레이어 | application Service, domain 규칙 함수 |
+  | 데이터 레이어 | 포트(`RepositoryPort` 등) — infrastructure 어댑터가 구현 |
+  | 인프라 레이어 | 포트(메시지 큐·외부 API·LangGraph 등) — infrastructure 어댑터가 구현 |
+
+  - 참여자 이름은 **포트 기준**으로 표기하고 구현체는 괄호로 병기  
+    예) `participant "RepositoryPort\n(PostgresRepository)" as repo`
+  - Service는 포트만 호출하며 어댑터를 직접 호출하지 않음
+  - `bootstrap`(조립 지점)은 런타임 호출 흐름이 아니므로 참여자에서 제외
 - 다이어그램 구성
   - **참여자(Actor)**: Controller, Service, Repository, Cache, External API
+    (Python 서비스는 Router, Service, 포트 참여자)
   - **생명선(Lifeline)**: 각 참여자의 활동 구간
   - **메시지(Message)**: 동기(→)/비동기(-->) 호출 구분
   - **활성화 박스**: 처리 중인 시간 구간 표시
@@ -108,11 +124,11 @@ db --> repo : {결과 반환}
 deactivate repo
 svc --> ctrl : {처리 결과}
 deactivate svc
-ctrl --> : {응답 반환}
+[<-- ctrl : {응답 반환}
 deactivate ctrl
 ```
 
-AI Pipeline 서비스 내부 시퀀스 예시 (ai-engineer 설계):
+Python 서비스 내부 시퀀스 예시 (AI Pipeline, Python Layered(DIP) — ai-engineer 설계):
 
 ```plantuml
 !theme mono
@@ -120,11 +136,35 @@ AI Pipeline 서비스 내부 시퀀스 예시 (ai-engineer 설계):
 title AI Pipeline - {시나리오명}
 
 participant "Router" as router
-participant "PromptBuilder" as pb
-participant "LLMClient" as llm
-participant "ResponseParser" as parser
+participant "AIService" as svc
+participant "CachePort\n(RedisCacheRepository)" as cachep
+participant "LanguageModelPort\n(GroqGateway)" as llm
 database "Redis Cache(E)" as cache
-participant "LLM API(E)" as aoai
+participant "LLM API(E)" as llmapi
+
+-> router : {API 요청 설명}
+activate router
+router -> svc : {요청 DTO 전달}
+activate svc
+svc -> cachep : {캐시 조회 설명}
+activate cachep
+cachep -> cache : {캐시 키 조회 (한글)}
+cache --> cachep : {조회 결과}
+deactivate cachep
+alt 캐시 미스
+  svc -> llm : {LLM 처리 요청}
+  activate llm
+  note right of llm : 프롬프트 조합·구조화 출력 파싱은\nGateway 어댑터 내부에서 처리
+  llm -> llmapi : {LLM API 호출}
+  llmapi --> llm : {생성 결과}
+  llm --> svc : {응답 DTO}
+  deactivate llm
+  svc -> cachep : {결과 캐시 저장}
+end
+svc --> router : {응답 DTO}
+deactivate svc
+[<-- router : {응답 반환}
+deactivate router
 ```
 
 ## 품질 기준
@@ -138,7 +178,8 @@ participant "LLM API(E)" as aoai
 - [ ] 외부 참여자는 이름 끝에 "(E)" 표시
 - [ ] SQL 미사용 (Repository CRUD 한글 설명)
 - [ ] 서비스-시나리오별 독립 파일 작성
-- [ ] AI Pipeline 서비스의 내부 시퀀스가 Python/FastAPI 레이어에 맞게 작성됨 (ai-engineer 설계)
+- [ ] AI Pipeline 서비스의 내부 시퀀스가 Python Layered(DIP) 계층에 맞게 작성됨 (ai-engineer 설계)
+- [ ] Python 서비스는 Service가 포트만 호출하고, 참여자가 포트 이름 기준으로 표기됨
 
 ## 주의사항
 

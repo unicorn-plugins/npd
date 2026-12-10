@@ -235,7 +235,12 @@ gcloud config list
 
 ## 1-4. VM 생성 안내
 
-사용자에게 VM 준비 여부를 ASK_USER로 확인한다.
+**사전 확인**: `~/.ssh/config` 파일이 없거나 내용이 비어 있으면(유효 Host 엔트리 0개 포함) ASK_USER 없이
+VM 미생성으로 간주. `{NPD_PLUGIN_DIR}`를 실제 경로로 치환해 `{NPD_PLUGIN_DIR}/resources/references/create-vm.md`
+파일 링크(마크다운 링크)를 만들어 제시하고, VM 생성 및 `~/.ssh/config` 작성을 먼저 완료하도록 안내 후 완료 대기.  
+(자동 진행 모드에서는 링크 안내 후 에러 중단)
+
+`~/.ssh/config`에 Host 엔트리가 있으면 사용자에게 VM 준비 여부를 ASK_USER로 확인한다.
 
 **"아직 없음"** 선택 시, {CLOUD}별 VM 생성 가이드 URL을 안내한다:
 
@@ -262,7 +267,7 @@ Host {cloud별 기본 alias}
 ### 파싱 규칙
 
 1. `~/.ssh/config` 파일을 읽는다.
-   - 파일이 없으면: 작성 안내 후 1-4의 완료 대기로 돌아감
+   - 파일이 없거나 비어 있으면: 1-4 사전 확인에 따라 `create-vm.md` 링크 안내 후 완료 대기로 돌아감
 2. 파일에서 모든 `Host` 엔트리를 추출한다.
    - `Host *` 와일드카드 엔트리는 제외
    - `Include` 지시자는 미지원 (단일 파일만 파싱)
@@ -388,6 +393,7 @@ sudo apt install -y kubectx
 curl https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
 ```
 
+<!-- IF BACKEND_STACK == JAVA -->
 ### JDK (VM)
 **확인**: `java -version 2>/dev/null && echo "INSTALLED" || echo "NOT_INSTALLED"`
 ```
@@ -403,6 +409,11 @@ source /etc/environment && \
 echo "JAVA_HOME=$JAVA_HOME" && \
 java -version
 ```
+<!-- ELIF BACKEND_STACK == PYTHON -->
+### 백엔드 빌드 도구 (VM)
+PYTHON 백엔드는 VM에 추가 설치할 도구 없음 (JDK·Python 툴체인 불필요).  
+의존성 설치·패키징은 모두 `docker build` 시 컨테이너 안(`python:{version}-slim` 이미지)에서 수행됨.
+<!-- ENDIF -->
 
 ### 설치 순서 요약
 
@@ -414,7 +425,7 @@ java -version
 | 4 | kubectl | 공통 |
 | 5 | kubens/kubectx | 공통 |
 | 6 | helm | 공통 |
-| 7 | JDK | 공통 |
+| 7 | JDK | 공통 (`BACKEND_STACK == JAVA`만, PYTHON은 설치 안 함) |
 
 ### 실행 방식
 
@@ -451,7 +462,7 @@ java -version
 | kubectl | {설치됨/이미 있음} | {버전} |
 | kubens/kubectx | {설치됨/이미 있음} | {버전} |
 | helm | {설치됨/이미 있음} | {버전} |
-| JDK | {설치됨/이미 있음} | {버전} |
+| JDK (JAVA만) | {설치됨/이미 있음/해당 없음(PYTHON)} | {버전} |
 
 ### VM 접속 정보
 - Host alias: {VM_HOST_ALIAS}

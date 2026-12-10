@@ -51,7 +51,11 @@
 #### 3. 시작하기 정보 추출
 
 `./.env.example`에서:
+<!-- IF BACKEND_STACK == JAVA -->
 - 사전 요구사항 (Java, Node.js, Docker 등 — 기술스택에서 유추)
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- 사전 요구사항 (Python, Node.js, Docker 등 — 기술스택에서 유추)
+<!-- ENDIF -->
 - 환경변수 설정 방법 (`.env.example` → `.env` 복사 후 값 입력)
 
 `./docker-compose.yml`에서:
@@ -105,7 +109,11 @@
 
 | 영역 | 기술 |
 |------|------|
+<!-- IF BACKEND_STACK == JAVA -->
 | 백엔드 | {Java 17, Spring Boot 3.x, Gradle} |
+<!-- ELIF BACKEND_STACK == PYTHON -->
+| 백엔드 | {Python 3.11, FastAPI, SQLAlchemy, Alembic} |
+<!-- ENDIF -->
 | 프론트엔드 | {React 18, TypeScript, Tailwind CSS} |
 | AI 서비스 | {Python 3.11, FastAPI, LangChain} |
 | 데이터베이스 | {PostgreSQL 16} |
@@ -118,10 +126,18 @@
 
 #### 사전 요구사항
 
+<!-- IF BACKEND_STACK == JAVA -->
 - Java {version}
 - Node.js {version}
 - Docker & Docker Compose
 - Python {version} (AI 서비스 해당 시)
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- Python {version}
+- Node.js {version}
+- Docker & Docker Compose
+- 백엔드 서비스별 의존성 설치: 각 `{service-name}/`에서 `python -m venv .venv` 후 `.venv`에 설치  
+  (`pip install -e .` 또는 `poetry install` + `virtualenvs.in-project true`, run-backend.py가 `.venv` Python 사용)
+<!-- ENDIF -->
 
 #### 실행
 

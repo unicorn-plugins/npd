@@ -15,7 +15,7 @@ MVP 주제를 입력하면 도메인 전문가 에이전트를 자동 생성하�
 **주요 기능:**
 - MVP 주제 입력 시 도메인 전문가(`domain-expert-{서비스명}`) 에이전트 자동 동적 생성
 - 복수 서비스 병행 개발 시 서비스별 독립 domain-expert 관리 (서비스별 프로젝트 디렉토리에 생성)
-- Spring Boot 백엔드 + 모노레포 패턴 기반 프로젝트 구조 자동 생성
+- Spring Boot 또는 Python(FastAPI) 백엔드 + 모노레포 패턴 기반 프로젝트 구조 자동 생성
 - GitHub 레포 자동 생성 (`create_repo` 도구 연동)
 - 기획 단계: 상위기획→도메인검토→기획구체화→기술검토→AI기회발굴→유저스토리 순 6개 산출물 자동 생성
 - 설계 단계: 아키텍처→논리설계→시퀀스→API→클래스/데이터→AI연동 설계 7개 산출물
@@ -70,6 +70,7 @@ claude plugin update npd@npd
 4. /npd:design   → 설계 단계 (아키텍트·AI엔지니어 협업)
 5. /npd:develop  → 개발 단계 (백엔드·프론트엔드·AI엔지니어·QA 협업)
 6. /npd:deploy   → 배포 단계 (DevOps 엔지니어)
+6. /npd:deploy-compose → 실습용 배포 단계 (VM 1대 docker compose, deploy 대안)
 7. /npd:cicd     → CI/CD 파이프라인 구축 단계 (DevOps 엔지니어)
 ```
 
@@ -84,6 +85,7 @@ claude plugin update npd@npd
 | `/npd:design` | 설계 단계 AI 협업 (아키텍트·AI엔지니어) |
 | `/npd:develop` | 개발 단계 AI 협업 (백엔드·프론트엔드·AI엔지니어·QA) |
 | `/npd:deploy` | 수동 배포 단계 AI 협업 (DevOps 엔지니어) |
+| `/npd:deploy-compose` | 실습용 배포: VM 1대에 docker compose로 웹서버·전체 서비스 배포 (레지스트리·K8s 불필요) |
 | `/npd:cicd` | 자동 배포 단계 AI 협업 (DevOps 엔지니어) |
 | `/npd:design-physical-architecture` | 물리 아키텍처 설계 |
 
@@ -123,7 +125,7 @@ cd {project directory}
 | `architect` | HIGH | 기획·설계 | 아키텍처 설계, 기술 실현 가능성 검토 |
 | `domain-expert` | HIGH | 기획 | 도메인 특화 지식 (plan의 MVP정의 시 동적 생성) |
 | `ai-engineer` | HIGH | 기획·설계·개발 | AI/ML 기회 발굴 및 구현 |
-| `backend-developer` | MEDIUM | 개발 | Spring Boot 백엔드 개발 |
+| `backend-developer` | MEDIUM | 개발 | Spring Boot 또는 Python(FastAPI) 백엔드 개발 |
 | `frontend-developer` | MEDIUM | 개발 | 프론트엔드 개발 |
 | `qa-engineer` | MEDIUM | 개발 | 테스트 및 버그 리포트 |
 | `devops-engineer` | MEDIUM | 배포 | Docker·K8s·CI/CD |

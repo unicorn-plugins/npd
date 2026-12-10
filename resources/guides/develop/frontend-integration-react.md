@@ -46,6 +46,7 @@ Mock API(Prism)를 실제 백엔드 API로 전환하고 E2E 동작을 확인한�
 
 `docs/develop/backing-service-result.md`를 읽어 아래 항목을 파악한다.
 
+<!-- IF BACKEND_STACK == JAVA -->
 | 파악할 항목 | 확인 방법 |
 |-----------|---------|
 | 백엔드 API URL과 포트 | `backing-service-result.md`에서 확인 |
@@ -53,6 +54,15 @@ Mock API(Prism)를 실제 백엔드 API로 전환하고 E2E 동작을 확인한�
 | 인증 방식 | 백엔드 인증 Controller의 SecurityConfig 및 어노테이션 확인 |
 | 로그인 엔드포인트 | 백엔드 인증 Controller에서 `@PostMapping` 경로 확인 |
 | 토큰 갱신 엔드포인트 | POST /auth/refresh 또는 유사 엔드포인트 |
+<!-- ELIF BACKEND_STACK == PYTHON -->
+| 파악할 항목 | 확인 방법 |
+|-----------|---------|
+| 백엔드 API URL과 포트 | `backing-service-result.md`에서 확인 |
+| CORS 허용 Origins | 백엔드 `CORS_ALLOWED_ORIGINS` 값과 `app/presentation/api.py`의 `CORSMiddleware` 설정 확인 |
+| 인증 방식 | 백엔드 인증 서비스 `app/presentation/api.py`의 인증 의존성(`Depends`) 확인 |
+| 로그인 엔드포인트 | 백엔드 인증 라우트(`@router.post`/`@app.post`) 경로 확인 |
+| 토큰 갱신 엔드포인트 | POST /auth/refresh 또는 유사 엔드포인트 |
+<!-- ENDIF -->
 
 백엔드 서버가 실제로 응답하는지 확인한다.
 
@@ -88,6 +98,7 @@ bash tools/generate-runtime-env.sh && cat frontend/public/runtime-env.js
 
 백엔드와 AI 서비스의 실제 코드를 읽어 엔드포인트 경로, 요청/응답 필드명·타입을 파악한다.
 
+<!-- IF BACKEND_STACK == JAVA -->
 ```bash
 # Spring Boot controller 찾기 (어노테이션 기반)
 grep -rn "@RestController\|@Controller" --include="*.java" --include="*.kt" .
@@ -96,6 +107,16 @@ grep -rn "@RequestMapping\|@GetMapping\|@PostMapping\|@PutMapping\|@DeleteMappin
 # AI 서비스 router 찾기 (FastAPI/Express/Flask 등)
 grep -rn "app\.get\|app\.post\|router\.\|@app\.route\|@router\." --include="*.py" --include="*.ts" --include="*.js" .
 ```
+<!-- ELIF BACKEND_STACK == PYTHON -->
+```bash
+# FastAPI 라우트 데코레이터 찾기 (백엔드·AI 서비스 공통, 가상환경 제외)
+grep -rnE "@(router|app)\.(get|post|put|patch|delete)\(" --include="*.py" --exclude-dir=.venv .
+# 라우터 prefix 확인 (APIRouter(prefix=...), include_router(..., prefix=...))
+grep -rnE "APIRouter\(|include_router\(" --include="*.py" --exclude-dir=.venv .
+# 또는 서비스 기동 후 OpenAPI 문서로 경로·요청/응답 스키마 확인
+curl -s http://localhost:{port}/openapi.json
+```
+<!-- ENDIF -->
 
 확인 항목:
 - 어노테이션/데코레이터에 정의된 실제 엔드포인트 경로
@@ -501,6 +522,7 @@ Access to XMLHttpRequest at 'http://localhost:8080/...' from origin
 'http://localhost:5173' has been blocked by CORS policy
 ```
 
+<!-- IF BACKEND_STACK == JAVA -->
 #### 5.2 백엔드 CORS 설정 확인 (Spring Boot 기준)
 
 백엔드 `SecurityConfig.java` (또는 `CorsConfig.java`)에서 프론트엔드 Origin이 허용되어 있는지 확인한다.
@@ -528,6 +550,32 @@ Access to XMLHttpRequest at 'http://localhost:8080/...' from origin
 - [ ] allowCredentials(true) 설정 (쿠키/Authorization 헤더 사용 시 필수)
 - [ ] allowedHeaders에 Authorization 헤더 허용 여부
 ```
+<!-- ELIF BACKEND_STACK == PYTHON -->
+#### 5.2 백엔드 CORS 설정 확인 (FastAPI 기준)
+
+백엔드 각 서비스 `app/presentation/api.py`의 `create_app()`에서 `CORSMiddleware`에 프론트엔드 Origin이  
+허용되어 있는지 확인. 허용 Origin은 환경변수 `CORS_ALLOWED_ORIGINS`(쉼표 구분, `.run/{service-name}.run.xml`)에서 읽음.
+
+```python
+# 백엔드 app/presentation/api.py 확인 항목
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,  # CORS_ALLOWED_ORIGINS 값 (예: http://localhost:5173,http://localhost:3000)
+    allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "Accept", "Origin"],
+    allow_credentials=True,
+)
+```
+
+확인 항목:
+
+```
+- [ ] CORS_ALLOWED_ORIGINS에 http://localhost:5173 포함 여부
+- [ ] allow_methods에 필요한 HTTP 메서드 포함 여부
+- [ ] allow_credentials=True 설정 (쿠키/Authorization 헤더 사용 시 필수)
+- [ ] allow_headers에 Authorization 헤더 허용 여부
+```
+<!-- ENDIF -->
 
 CORS 설정 변경 후 백엔드 서버를 재시작한다.
 
@@ -667,7 +715,11 @@ window.__runtime_config__ = {
 
 ### CORS 확인
 - [ ] 브라우저 콘솔에 CORS 오류 없음
+<!-- IF BACKEND_STACK == JAVA -->
 - [ ] (오류 있을 시) 백엔드 SecurityConfig allowedOrigins에 localhost:5173 추가 확인
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- [ ] (오류 있을 시) 백엔드 `CORS_ALLOWED_ORIGINS`에 localhost:5173 추가 확인
+<!-- ENDIF -->
 
 ### 인증 흐름
 - [ ] 로그인 API 호출 성공 (POST /auth/login)
@@ -719,7 +771,12 @@ window.__runtime_config__ = {
 
 - **Mock 서버 코드와 설정은 삭제하지 않는다.** `docker compose --profile mock`으로 Mock 환경 복귀가 가능해야 한다.
 - **페이지 컴포넌트의 Mock 상수는 모두 제거한다.** Mock 서버는 보존하되, 페이지·컴포넌트 내 도메인 데이터 리터럴(`MOCK_*`·`SAMPLE_*`·`FAKE_*` 명명 상수)은 0건이어야 한다. Mock 환경 복귀는 `runtime-env.js`의 환경 분기와 Prism Mock 서버 조합으로만 이루어진다 (페이지 코드는 어느 환경에서도 동일한 훅 호출 경로를 유지).
+<!-- IF BACKEND_STACK == JAVA -->
 - **CORS 문제 발생 시 프론트엔드 코드를 수정하지 않는다.** 백엔드 SecurityConfig의 `allowedOrigins`에 프론트엔드 Origin을 추가하는 것이 올바른 해결 방법이다. 개발 편의상 Vite 프록시를 사용할 수 있으나 프로덕션 CORS 설정은 반드시 백엔드에서 처리한다.
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- **CORS 문제 발생 시 프론트엔드 코드 수정 금지.** 백엔드 `CORS_ALLOWED_ORIGINS`에 프론트엔드 Origin 추가가 올바른 해결 방법.  
+  개발 편의상 Vite 프록시 사용 가능, 프로덕션 CORS 설정은 반드시 백엔드(`CORSMiddleware`)에서 처리
+<!-- ENDIF -->
 - **Mock → 실제 전환은 `public/runtime-env.js` 변경만으로 완료되어야 한다.** API 서비스 함수(`src/services/api/<domain>Service.ts`)나 React Query 훅을 수정할 필요가 없는 구조가 정상 상태다.
 - 토큰 갱신 엔드포인트 경로(`/auth/refresh`)는 반드시 백엔드 인증 Controller의 실제 경로와 일치해야 한다. 임의로 추정하지 않는다.
 - `isRefreshing` 플래그는 동시에 여러 요청이 401을 받았을 때 토큰 갱신이 중복 실행되지 않도록 한다. 이 로직을 단순화하면 갱신 경쟁 조건이 발생할 수 있다.

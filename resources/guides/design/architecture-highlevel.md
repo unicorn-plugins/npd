@@ -52,12 +52,18 @@
 - 5.1.2 시스템 간 통합 프로세스: '외부시퀀스설계'의 경로 지정
 
 **6. 개발 아키텍처 (Development View)**
-- 6.1.1 백엔드 기술스택: 핵심서비스는 Spring Boot를 우선 고려, AI 구현 서비스는 파이썬 우선 고려
+- 6.1.1 백엔드 기술스택: 핵심서비스는 `{BACKEND_STACK}`(Java/Spring Boot 또는 Python/FastAPI) 적용,  
+  AI 구현 서비스는 Python/FastAPI 적용
 - 6.1.2 프론트엔드 기술스택: 유저스토리와 UI/UX 설계서(기획 산출물) 참조하여 최적안 추천
-- 6.2 서비스별 개발 아키텍처 패턴: 클래스설계서에 적용된 '설계 아키텍처 패턴'과 일치(Layered 또는 Clean Architecture)
-- 6.3 개발 가이드라인:
-  - 코딩표준: '개발주석표준' 주소 링크 - https://github.com/unicorn-plugins/npd/blob/main/resources/references/standard_comment.md
-  - 테스트 전략: '테스트코드표준' 주소 링크 - https://github.com/unicorn-plugins/npd/blob/main/resources/references/standard_testcode.md
+- 6.2 서비스별 개발 아키텍처 패턴: 클래스설계서에 적용된 '설계 아키텍처 패턴'과 일치  
+  (Java 서비스: Layered 또는 Clean Architecture, Python 서비스: Layered Architecture (DIP))
+- 6.3 개발 가이드라인: 적용 스택별로 아래 링크를 기재(Java·Python 서비스가 공존하면 모두 기재)  
+  - Java 서비스  
+    - 코딩표준: '개발주석표준' 주소 링크 - https://github.com/unicorn-plugins/npd/blob/main/resources/references/standard_comment.md
+    - 테스트 전략: '테스트코드표준' 주소 링크 - https://github.com/unicorn-plugins/npd/blob/main/resources/references/standard_testcode.md
+  - Python 서비스  
+    - 코딩표준: '파이썬 주석 작성 가이드' 주소 링크 - https://github.com/unicorn-plugins/npd/blob/main/resources/references/python-comment-guide.md
+    - 아키텍처·테스트 전략: '파이썬 Layered Architecture 개발 가이드' 주소 링크 - https://github.com/unicorn-plugins/npd/blob/main/resources/references/python-layered-architecture-guide.md
 
 **7. 물리 아키텍처 (Physical View)**
 - 7.1 클라우드 아키텍처 패턴: '아키텍처패턴'과 일치하게 작성

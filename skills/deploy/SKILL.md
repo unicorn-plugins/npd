@@ -30,6 +30,22 @@ Kubernetes 배포 순서로 배포 환경을 구축함.
 AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
 로딩 실패 시 사용자에게 `/npd:create`을 먼저 수행하라고 안내하고 종료.
 
+### 백엔드 스택 결정 (`BACKEND_STACK`)
+
+Phase 0 시작 시 아래 순서로 `BACKEND_STACK`(JAVA | PYTHON)을 결정하고 `### deploy`에 기록.
+
+1. `AGENTS.md > ### deploy > BACKEND_STACK` (재개 시)
+2. `AGENTS.md > ### develop > 지원 변수 > BACKEND_STACK`
+3. `AGENTS.md > ### design > BACKEND_STACK` 변환 (`Java/Spring Boot` → `JAVA`, `Python/FastAPI` → `PYTHON`)
+4. 파일 감지: 루트 `settings.gradle`·`pom.xml` → `JAVA`,  
+   서비스 디렉토리의 `pyproject.toml` + `app/bootstrap.py` → `PYTHON`
+5. 판별 불가 시 사용자에게 질문
+
+- 가이드의 `<!-- IF BACKEND_STACK == ... -->` 블록은 아래 프로토콜 규칙으로 처리 (deploy는 `BACKEND_STACK`만 사용)  
+  `{NPD_PLUGIN_DIR}/resources/guides/develop/conditional-branching-protocol.md`
+- 모든 devops-engineer 호출 프롬프트에 `BACKEND_STACK` 값을 `[실행정보]`와 함께 명시
+- AI 서비스 배포는 `BACKEND_STACK`과 무관하게 Python 기준
+
 ## 에이전트 호출 규칙
 
 | 에이전트 | FQN |
@@ -65,6 +81,7 @@ AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
 - GCR_PROJECT, GCR_REGION, GCR_REPO: {값} ← GCR인 경우
 - VM_HOST: {값} (Phase 1 / Step 5에서 기록)
 - K8S_CLUSTER, K8S_NAMESPACE: {값} (Phase 2 / Step 3 완료 후 기록)
+- BACKEND_STACK: {JAVA|PYTHON} (Phase 0 시작 시 기록, `/npd:cicd` 재사용)
 - 마지막 완료 Phase/Step: {Phase X / Step Y}
 ```
 
@@ -111,14 +128,19 @@ Phase 6: 배포 완료 보고
 배포에 필요한 로컬 도구와 VM 원격 도구를 자동으로 설치하고, VM 접속 정보를 수집한다.
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/deploy/deploy-pre-setup.md` ← **필수 로드**
-- **TASK**: CLOUD 판단 → 로컬 도구 설치(kubectl, kubens, helm, Cloud CLI) → Cloud CLI 로그인 확인 → VM 생성 안내 → `~/.ssh/config` 파싱 → SSH 접속 테스트 → VM 원격 도구 설치(Cloud CLI, Docker, kubectl, kubens, helm, JDK)
+- **TASK**: CLOUD 판단 → 로컬 도구 설치(kubectl, kubens, helm, Cloud CLI) → Cloud CLI 로그인 확인 → VM 생성 안내 → `~/.ssh/config` 파싱 → SSH 접속 테스트 → VM 원격 도구 설치(Cloud CLI, Docker, kubectl, kubens, helm, JDK는 `BACKEND_STACK` == JAVA일 때만)
 - **EXPECTED OUTCOME**: 로컬/VM 도구 설치 완료, VM 접속 정보(`VM.HOST`, `VM.IP`, `VM.USERID`, `VM.KEY파일`) 수집, AGENTS.md `### deploy > VM_HOST` 기록
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
+
+> **VM 미생성 사전 확인 (진행 모드 무관)**: `~/.ssh/config` 파일이 없거나 내용이 비어 있으면(유효 Host 엔트리 0개 포함)
+> VM이 아직 생성되지 않은 것으로 간주. `{NPD_PLUGIN_DIR}`를 실제 경로로 치환하여
+> `{NPD_PLUGIN_DIR}/resources/references/create-vm.md` 파일 링크(마크다운 링크)를 만들어 제시하고,
+> 해당 가이드로 VM 생성 및 `~/.ssh/config` 작성을 먼저 완료하도록 안내 후 완료 대기
 
 > **자동 진행 모드 동작**: Phase 1 내 모든 `<!--ASK_USER-->`를 생략하고 아래 규칙으로 자동 처리한다.
 > - **Step 1 CLOUD**: AGENTS.md에서 읽기 → 없으면 에러 중단
 > - **Step 3 CLI 로그인**: 로그인 명령어(`aws sts get-caller-identity` / `az account show` / `gcloud auth list`)로 자동 확인 → 미로그인이면 에러 중단
-> - **Step 4 VM 준비**: `~/.ssh/config`에 Host 엔트리가 1개 이상이면 "준비 완료"로 간주 → 0개이면 에러 중단
+> - **Step 4 VM 준비**: `~/.ssh/config`에 Host 엔트리가 1개 이상이면 "준비 완료"로 간주 → 파일 없음/빈 파일/0개이면 `create-vm.md` 링크 안내 후 에러 중단
 > - **Step 5 VM 선택**: Host 후보 1개 → 자동 선택 / 2개 이상 → Phase 0 / Step 2에서 미리 수집한 값 사용
 > - **Step 6 SSH 실패**: 1회 자동 재시도 → 재실패 시 에러 중단
 
@@ -132,7 +154,9 @@ OS 감지 후 kubectl, kubens/kubectx, helm, {CLOUD} CLI 미설치분만 자동 
 {CLOUD} CLI 로그인 상태 확인. 미로그인 시 가이드 링크 안내 + 완료 대기.
 
 #### Step 4. VM 생성 안내
-배포용 VM 준비 여부 확인. 미준비 시 {CLOUD}별 VM 생성 URL 안내 + `~/.ssh/config` 등록 안내.
+배포용 VM 준비 여부 확인. 미준비 시 {CLOUD}별 VM 생성 URL 안내 + `~/.ssh/config` 등록 안내.  
+`~/.ssh/config` 파일이 없거나 비어 있으면 질문 없이 `{NPD_PLUGIN_DIR}/resources/references/create-vm.md` 링크를 만들어
+VM 생성을 먼저 하도록 안내.
 
 #### Step 5. ~/.ssh/config 파싱
 Host 엔트리 추출 → 사용자 선택 → VM.HOST/IP/USERID/KEY파일 추출 → AGENTS.md `### deploy > VM_HOST` 기록.
@@ -193,7 +217,7 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 
 | 서비스 | GUIDE | 주요 산출물 |
 |--------|-------|-----------|
-| 백엔드 | `{NPD_PLUGIN_DIR}/resources/guides/deploy/build-image-back.md` | `deployment/container/Dockerfile-backend` |
+| 백엔드 | `{NPD_PLUGIN_DIR}/resources/guides/deploy/build-image-back.md` | `deployment/container/Dockerfile-backend` (스택별 내용) |
 | 프론트엔드 | `{NPD_PLUGIN_DIR}/resources/guides/deploy/build-image-front.md` | `deployment/container/Dockerfile-frontend`, `nginx.conf` |
 | AI | `{NPD_PLUGIN_DIR}/resources/guides/deploy/build-image-ai.md` | `deployment/container/Dockerfile-ai` |
 
@@ -270,8 +294,10 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/deploy/deploy-k8s-back.md`, `{NPD_PLUGIN_DIR}/resources/guides/deploy/deploy-k8s-front.md`, `{NPD_PLUGIN_DIR}/resources/guides/deploy/deploy-k8s-ai.md`
 - **CONTEXT**: Phase 2 / Step 5에서 조립된 `[실행정보]` 블록을 프롬프트에 포함
-- **TASK**: K8s Deployment, Service, Ingress 매니페스트를 작성하고 배포
-- **EXPECTED OUTCOME**: `deploy/k8s/` 매니페스트 파일 생성, 배포 성공
+- **TASK**: K8s Deployment, Service, Ingress 매니페스트를 작성하고 배포  
+  (PYTHON 백엔드의 DB 사용 서비스는 Alembic 마이그레이션 Job 완료 후 Deployment 적용)
+- **EXPECTED OUTCOME**: `deploy/k8s/` 매니페스트 파일 생성, 배포 성공  
+  (PYTHON: `deployment/k8s/{서비스명}/job-migrate-{서비스명}.yaml` 포함)
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 #### Step 3. Nginx Web Server Proxy 설정 (POST_ACTION)
@@ -316,6 +342,7 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 | 2 | `Agent: {agent-name}`이 명시된 Step은 메인 에이전트가 직접 수행 금지. 반드시 프롬프트 조립 규칙에 따라 서브에이전트 호출 |
 | 3 | Phase 2 / Step 5 (실행정보 조립) 결과 `[실행정보]` 블록은 Phase 3 ~ Phase 5의 모든 Agent 호출 시 프롬프트의 동적 영역에 텍스트로 포함 |
 | 4 | 외부 가이드(`{NPD_PLUGIN_DIR}/resources/guides/deploy/*.md`)가 명시된 Step은 해당 가이드를 **반드시 Read로 로드한 뒤** 절차를 수행할 것. SKILL.md 본문의 요약만 보고 직접 수행하면 스킬 미준수로 간주 |
+| 5 | **스택 일관성**: `BACKEND_STACK` == PYTHON이면 Gradle 빌드·JDK 설치·Actuator 경로 사용 금지, PYTHON 분기만 수행 |
 
 ## 완료 조건
 
@@ -335,6 +362,7 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 2. 산출물 내용 품질 검증 (컨테이너 빌드 성공, 컨테이너 실행 정상, K8s 배포 정상)
 3. 이전 워크플로우(`/npd:develop`) 산출물과의 일관성 확인
 4. Phase 5 / Step 3 Nginx Proxy → 외부 HTTPS 접근 가능 확인 (`curl -I https://{SSL_DOMAIN}`)
+5. PYTHON 백엔드: 컨테이너·Pod의 `GET /health` 응답 `{"status":"UP"}`, 마이그레이션 Job `Complete` 확인
 
 ## 상태 정리
 

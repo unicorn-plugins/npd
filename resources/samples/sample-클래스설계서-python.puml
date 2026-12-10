@@ -1,0 +1,180 @@
+@startuml
+!theme mono
+
+title 회원 프로파일 서비스(profile) - 클래스 다이어그램 (Python Layered Architecture + DIP)
+
+' 표기 규칙
+' - 생성자: <<create>> {클래스명}(인자), 서비스 생성자 인자는 포트 타입만 사용
+' - 포트: interface {역할}Port <<Protocol>>, 메서드는 {abstract}
+' - 어댑터: 포트 실현 관계(..|>)
+' - DTO: <<pydantic>>, 값 객체·엔티티: <<dataclass>>, 함수 모음: <<module>>
+' - 의존 방향: presentation·infrastructure → application → domain
+
+package "profile.app.domain" {
+    class Member <<dataclass>> {
+        + member_id: str
+        + name: str
+        + email: str
+        + grade: MemberGrade
+        + joined_at: date
+    }
+
+    enum MemberGrade {
+        BASIC
+        SILVER
+        GOLD
+    }
+
+    class member_rules <<module>> {
+        + validate_member_id(member_id: str): str
+        + validate_email(email: str): str
+        + decide_grade(total_amount: int): MemberGrade
+    }
+}
+
+package "profile.app.application" {
+    package "models" {
+        class ProfileError {
+            + code: str
+            + message: str
+            + status_code: int
+        }
+
+        class MemberCreateRequest <<pydantic>> {
+            + name: str
+            + email: str
+        }
+
+        class MemberResponse <<pydantic>> {
+            + member_id: str
+            + name: str
+            + email: str
+            + grade: str
+        }
+    }
+
+    package "ports" {
+        interface MemberRepositoryPort <<Protocol>> {
+            {abstract} + find_by_id(member_id: str): Member | None
+            {abstract} + save(member: Member): Member
+        }
+
+        interface MemberCachePort <<Protocol>> {
+            {abstract} + get(member_id: str): Member | None
+            {abstract} + put(member: Member, ttl_seconds: int): None
+            {abstract} + evict(member_id: str): None
+        }
+    }
+
+    package "services" {
+        class ProfileService {
+            - repository: MemberRepositoryPort
+            - cache: MemberCachePort
+            + <<create>> ProfileService(repository: MemberRepositoryPort, cache: MemberCachePort)
+            + get_member(member_id: str): MemberResponse
+            + register_member(request: MemberCreateRequest): MemberResponse
+            - _to_response(member: Member): MemberResponse
+        }
+    }
+}
+
+package "profile.app.infrastructure" {
+    class Settings <<dataclass>> {
+        + db_dsn: str
+        + redis_host: str
+        + redis_port: int
+        + redis_database: int
+    }
+
+    class settings_loader <<module>> {
+        + load_settings(): Settings
+    }
+
+    class PostgresMemberRepository {
+        - dsn: str
+        - connection_factory: Callable
+        + <<create>> PostgresMemberRepository(dsn: str, connection_factory: Callable)
+        + find_by_id(member_id: str): Member | None
+        + save(member: Member): Member
+    }
+
+    class RedisMemberCache {
+        - client_factory: Callable
+        - database: int
+        + <<create>> RedisMemberCache(settings: Settings, client_factory: Callable)
+        + get(member_id: str): Member | None
+        + put(member: Member, ttl_seconds: int): None
+        + evict(member_id: str): None
+    }
+}
+
+package "profile.app.presentation" {
+    class ProfileRouter <<module>> {
+        + create_app(service: ProfileService | None): FastAPI
+        + get_member(member_id: str): MemberResponse
+        + register_member(request: MemberCreateRequest): MemberResponse
+    }
+}
+
+package "profile.app" {
+    class bootstrap <<module>> {
+        + create_service(): ProfileService
+    }
+}
+
+' 포트 계약 (python-comment-guide.md §6)
+note right of MemberRepositoryPort
+  회원 정보를 영속 저장소에서 조회·저장하는 계약
+  find_by_id
+  - 인자: member_id는 validate_member_id를 통과한 값만 전달
+  - 반환값: 회원이 없으면 None
+  - 부수효과: 없음(읽기 전용)
+  save
+  - 예외: email 중복 시 ProfileError("duplicate_email", 409)
+  - 부수효과: 저장소에 회원 1건 기록
+end note
+
+note right of MemberCachePort
+  회원 조회 결과를 임시 보관하는 계약
+  - get: 캐시 미스 시 None, 캐시 장애 시에도 None(조회 흐름을 막지 않음)
+  - put: ttl_seconds 경과 후 자동 만료
+  - evict: 대상이 없어도 오류 없음
+end note
+
+note bottom of ProfileRouter
+  경로 함수 ↔ API 매핑
+  get_member: GET /members/{memberId} 회원 조회
+  register_member: POST /members 회원 등록
+end note
+
+' application ← domain
+ProfileService ..> member_rules : 업무 규칙 사용
+ProfileService ..> Member
+ProfileService ..> MemberCreateRequest
+ProfileService ..> MemberResponse
+ProfileService ..> ProfileError
+ProfileService --> MemberRepositoryPort
+ProfileService --> MemberCachePort
+Member --> MemberGrade
+MemberRepositoryPort ..> Member
+MemberCachePort ..> Member
+
+' infrastructure → application (포트 실현)
+PostgresMemberRepository ..|> MemberRepositoryPort
+RedisMemberCache ..|> MemberCachePort
+RedisMemberCache ..> Settings
+settings_loader ..> Settings
+
+' presentation → application
+ProfileRouter --> ProfileService
+ProfileRouter ..> MemberCreateRequest
+ProfileRouter ..> MemberResponse
+
+' 조립 지점: 구현체 생성·주입은 bootstrap에서만 수행
+bootstrap ..> settings_loader : 설정 로딩
+bootstrap ..> PostgresMemberRepository : 생성
+bootstrap ..> RedisMemberCache : 생성
+bootstrap ..> ProfileService : 포트 주입·생성
+ProfileRouter ..> bootstrap : service 미주입 시에만 조립 요청
+
+@enduml
