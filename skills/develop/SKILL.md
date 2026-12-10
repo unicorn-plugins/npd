@@ -151,7 +151,7 @@ Phase 1: 환경 구성 (AI 개발 키트 + 백엔드/백킹/FE/AI/실행 프로�
    ↓
 Phase 2: API 계약 기반 병렬 개발 (BE API + FE Mock + AI)
    ↓
-Phase 3: 통합 연동 (FE 실제 API + BE↔AI + API 테스트)
+Phase 3: 통합 연동 (FE 실제 API + BE↔AI + API 테스트 + 프로토타입 커버리지 검증)
    ↓
 Phase 4: 종합 테스트 및 QA (브라우저 테스트 + 제품 검증 + Final Report)
    ↓
@@ -356,11 +356,12 @@ Step 1은 두 단계로 구성된다:
 
 #### Step 1. 프론트엔드 실제 API 연동 → Agent: frontend-developer
 
-- **PREV_ACTION**: Phase 3 진입 전에 반드시 아래 수행
-  - 프로토타입 화면과 개발 화면 매핑
-  - Playwright MCP로 웹브라우저로 개발된 화면의 첫 화면 오픈
-  - 각 개발된 화면을 클릭하여 프로토타입과 비교하여 UI/UX 일치 여부 확인 (개발 화면이 프로토타입과 다를 경우, 프론트엔드 개발자에게 피드백하여 수정 요청)
-  - 모든 개발된 화면이 프로토타입과 일치할 때까지 반복 수행
+- **PREV_ACTION (프로토타입 사전 점검)**: Phase 3 진입 전에 반드시 수행
+  - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/prototype-coverage.md` ← **필수 로드** (사전 점검 모드)
+  - 프로토타입 HTML 전수에서 출발하여 개발 화면(라우트)과 매핑 → 누락 화면 식별 → 화면별 UI 비교  
+    (개발된 화면에서 출발하는 비교 금지: 미구현 화면을 놓침)
+  - 누락·차이는 frontend-developer에게 피드백하여 수정, 수정 루프 최대 2회
+  - **EXPECTED OUTCOME**: `docs/develop/test/prototype-precheck.md` (화면 커버리지 100%)
 - **GUIDE** (플랫폼별 선택):
   - REACT: `{NPD_PLUGIN_DIR}/resources/guides/develop/frontend-integration-react.md`
   - VUE: `{NPD_PLUGIN_DIR}/resources/guides/develop/frontend-integration-vue.md`
@@ -400,13 +401,35 @@ Step 1은 두 단계로 구성된다:
 - **선행 조건**: Phase 3 / Step 1, Step 2 완료 필수
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
+#### Step 4. 프로토타입 커버리지 검증 → Agent: qa-engineer + (수정 시) frontend-developer, backend-developer
+
+- **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/prototype-coverage.md` ← **필수 로드** (전체 검증 모드)
+- **INPUT**: `{PROTOTYPE_DIR}/` 하위 모든 파일, `docs/develop/dev-plan.md`(섹션 0·5·9), 프론트엔드 라우터,  
+  `docs/develop/api-test-result.md`
+- **TASK**: 실제 API 연동 상태에서 프로토타입의 모든 화면·기능이 구현·동작하는지 평가
+  1. 프로토타입 HTML 전수 → 화면 인벤토리 (화면 상태·공통 요소 포함, 개발자 산출물을 입력으로 쓰지 않음)
+  2. 화면별 기능 요소 추출 (네비게이션·액션·입력·오버레이·상태 전환·데이터 표시)
+  3. 화면 ↔ 라우트 매핑, 화면 UI 비교, 기능별 동작 확인(PASS/PARTIAL/MISSING/N/A), 화면 간 연결성 확인
+  4. 화면·기능 커버리지 산정 → 미달 시 개발자 수정 → 재검증 (최대 3회)
+- **EXPECTED OUTCOME**:
+  - `docs/develop/test/prototype-coverage-{N}.md` (커버리지 리포트, 반복 횟수만큼 누적)
+  - `.temp/coverage/{화면 ID}-proto.png`, `.temp/coverage/{화면 ID}-dev.png`
+  - `.temp/phase3-step4-checkpoint.json` (status = completed)
+- **통과 기준**: 화면 커버리지 100% + 기능 커버리지 100% + 화면 간 연결성 FAIL 0건  
+  (N/A는 `dev-plan.md` 섹션 0 개발 범위 밖인 경우만 허용. 루프 상한 도달 시 Critical 잔존은 에스컬레이션,  
+  Major/Minor 잔존은 Known Gaps로 기록 후 진행)
+- **주의**: qa-engineer는 코드를 수정하지 않고 리포트만 작성
+- **선행 조건**: Phase 3 / Step 3 전체 PASS
+- **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
+
 ---
 
 ### Phase 4: 종합 테스트 및 QA
 
 #### Step 1. 브라우저 테스트
 
-> **선행 조건**: Phase 3 / Step 3 (API 테스트) 전체 PASS 필수
+> **선행 조건**: Phase 3 / Step 3 (API 테스트) 전체 PASS + Phase 3 / Step 4 (프로토타입 커버리지 검증) 통과  
+> (또는 루프 상한 도달 후 Known Gaps 기록) 필수
 
 ##### Step 1-1. 테스트 모드 적용
 
@@ -454,9 +477,11 @@ Phase 0 / Step 5에서 사전 수집된 테스트 모드를 적용한다.
 > **선행 조건**: Phase 4 / Step 2 완료
 
 - **입력**:
+  - 공통: `docs/develop/test/prototype-coverage-*.md` (Phase 3 / Step 4 커버리지 리포트)
   - 자동 모드: `docs/develop/test/e2etest-*.md`, `verify-po-*.md`, `verify-sp-*.md`
   - 수동 모드: Phase 4 / Step 1~2 대화에서 보고된 이슈 + 수정·개선 내역 + 사용자 최종 판정
 - **TASK**: 전체 테스트 과정 요약 + 최종 결과 + 잔여 이슈/개선사항 정리
+  - 프로토타입 커버리지 섹션 필수: 최종 화면·기능 커버리지(%), N/A 항목과 근거, Known Gaps
 - **EXPECTED OUTCOME**: `docs/develop/test/final-report.md`
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
@@ -498,6 +523,9 @@ Phase 0 / Step 5에서 사전 수집된 테스트 모드를 적용한다.
 - [ ] Phase 1 / Step 2~6: 백엔드 환경·백킹서비스·프론트엔드·AI 서비스·실행 프로파일 완료
 - [ ] Phase 2 / Step 1~3: 백엔드 API·프론트엔드 Mock·AI 서비스 구현 완료 (해당 시)
 - [ ] Phase 3 / Step 1~3: 프론트 실제 API 연동·BE↔AI 연동·API 테스트 전체 PASS
+- [ ] Phase 3 / Step 1 PREV_ACTION: 프로토타입 사전 점검 화면 커버리지 100% (`prototype-precheck.md`)
+- [ ] Phase 3 / Step 4: 프로토타입 화면·기능 커버리지 100% + 연결성 FAIL 0건  
+  (루프 상한 도달 시 Critical 0건 + 잔여 항목 Known Gaps 기록)
 - [ ] Phase 4 / Step 1: 브라우저 테스트 전체 TC PASS (자동 모드 시 e2e/tests/scenarios.spec.ts + Playwright Test Suite, 수동 모드 시 사용자 OK 확인)
 - [ ] Phase 4 / Step 2: 제품 검증 PO/SP Critical/Major 이슈 0건 + 회귀 의심 0건 (자동 모드 — PO/SP 재검증 4종 범위 OK)
 - [ ] Phase 4 / Step 1·2 루프 제한 준수 (Step 1 재테스트 ≤ 3회, Step 2 개선 ≤ 2회)
@@ -513,11 +541,12 @@ Phase 0 / Step 5에서 사전 수집된 테스트 모드를 적용한다.
 
 1. 산출물 파일 존재 확인 (개발 계획서, 백엔드 코드, 프론트엔드 코드, AI 코드, 실행 프로파일)
 2. Phase 3 / Step 3 (API 테스트) 전체 PASS (curl 기반 전 엔드포인트 검증)
-3. Phase 4 / Step 1 (브라우저 테스트) 전체 PASS (Playwright Test Suite 기반 유저 시나리오 + GAP 패턴 검증)
-4. Phase 4 / Step 2 (제품 검증) PO/SP 완료 (Critical/Major 0건 + 회귀 의심 0건 — PO/SP 재검증 4종 범위)
-5. Phase 4 / Step 1·2 루프 제한 준수 (Step 1 재테스트 ≤ 3회, Step 2 개선 ≤ 2회)
-6. Phase 4 / Step 3 (Final Report) 생성 확인 (`docs/develop/test/final-report.md`)
-7. Python 서비스 DIP 점검: python-layered-architecture-guide §7 체크리스트 위반 0건
+3. Phase 3 / Step 4 (프로토타입 커버리지 검증) 통과 (프로토타입 기준 화면·기능 전수 대조, 루프 ≤ 3회)
+4. Phase 4 / Step 1 (브라우저 테스트) 전체 PASS (Playwright Test Suite 기반 유저 시나리오 + GAP 패턴 검증)
+5. Phase 4 / Step 2 (제품 검증) PO/SP 완료 (Critical/Major 0건 + 회귀 의심 0건 — PO/SP 재검증 4종 범위)
+6. Phase 4 / Step 1·2 루프 제한 준수 (Step 1 재테스트 ≤ 3회, Step 2 개선 ≤ 2회)
+7. Phase 4 / Step 3 (Final Report) 생성 확인 (`docs/develop/test/final-report.md`, 프로토타입 커버리지 섹션 포함)
+8. Python 서비스 DIP 점검: python-layered-architecture-guide §7 체크리스트 위반 0건
 
 ## 상태 정리
 
@@ -530,6 +559,7 @@ ARGUMENTS가 전달된 경우, 아래 매핑 테이블에서 키워드를 매칭
 
 | 인수 키워드 | 시작 Step | 선행 조건 확인 |
 |------------|-----------|---------------|
+| `프로토타입검증`, `프로토타입 검증`, `커버리지`, `phase3-step4` | Phase 3 / Step 4 | `docs/develop/api-test-result.md` 존재 |
 | `브라우저테스트`, `브라우저 테스트`, `phase4-step1`, `step5` | Phase 4 / Step 1 | `docs/develop/api-test-result.md` 존재 |
 | `제품검증`, `제품 검증`, `phase4-step2`, `step6` | Phase 4 / Step 2 | `.temp/phase4-step1-checkpoint.json`의 status가 `completed` |
 
@@ -548,7 +578,8 @@ ARGUMENTS가 전달된 경우, 아래 매핑 테이블에서 키워드를 매칭
 
    - 변경 시 `AGENTS.md`의 `지원 변수 > TEST_MODE` 값을 갱신한다
    - Phase 4 / Step 1-1의 "자동 진행 모드 → 자동 테스트 강제" 규칙은 **인수 라우팅 점프 시에는 적용하지 않는다** (사용자가 명시적으로 Step을 지정했으므로 테스트 모드 선택을 존중)
-   c. 해당 Step의 체크포인트 파일(`.temp/phase4-step{N}-checkpoint.json`)이 존재하면 iteration 값을 보존(`status`가 `completed`이면 +1)하고 나머지(`current_step`, `completed_steps`, `status`)를 초기화한다. 미존재 시 `iteration=1`로 새로 생성한다.
+   c. 해당 Step의 체크포인트 파일(`.temp/phase3-step4-checkpoint.json` 또는  
+   `.temp/phase4-step{N}-checkpoint.json`)이 존재하면 iteration 값을 보존(`status`가 `completed`이면 +1)하고 나머지(`current_step`, `completed_steps`, `status`)를 초기화한다. 미존재 시 `iteration=1`로 새로 생성한다.
    d. 인증 상태 파일(`e2e/.auth/state.json`)을 삭제한다 (Phase 4 / Step 1 점프 시)
    e. 선행 조건 산출물 존재 여부를 확인한다 (미존재 시 사용자에게 경고 후 중단)
    f. **Phase 0을 건너뛰고** 해당 Step부터 실행한다

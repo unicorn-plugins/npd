@@ -10,6 +10,7 @@
 - `docs/develop/dev-plan.md` (TC-01~N 시나리오 목록 표시용)
 - `{PROJECT_DIR}/.env` (FRONTEND_PORT 값 로드)
 - `docs/develop/api-test-result.md` (Phase 3 / Step 3 산출물 — 본 Step 진입 사전조건)
+- `docs/develop/test/prototype-coverage-{N}.md` (Phase 3 / Step 4 산출물 — 본 Step 진입 사전조건)
 
 ## 공통 원칙
 

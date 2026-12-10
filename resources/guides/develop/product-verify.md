@@ -11,6 +11,8 @@
 - `.temp/iter-{N}/tc-*.png` (Step 1-2의 자동 테스트 모드 산출물 — 자동 모드에서만)
 - `docs/develop/test/e2etest-{N}.md` (Step 1-2 최종 레포트 — 자동 모드에서만)
 - `docs/develop/dev-plan.md` (TC 시나리오 — 핵심 사용자 플로우 식별용)
+- `{PROTOTYPE_DIR}/` (dev-plan.md에 기록된 프로토타입 최종본 — SP의 UI/UX 비교 기준)
+- `docs/develop/test/prototype-coverage-{N}.md` (Phase 3 / Step 4 최종 커버리지 리포트) + `.temp/coverage/*.png`
 - 기동 중인 백엔드/프론트엔드/AI 서비스 (수동 모드에서 PO/SP가 직접 순회)
 
 ## 모드 분기
@@ -50,7 +52,9 @@ Phase 4 / Step 1에서 생성된 스크린샷과 테스트 결과를 기반으�
 - **입력**: QA의 전체 페이지 스크린샷 (`.temp/iter-{N}/tc-*.png`, N은 Phase 4 / Step 1 최종 e2etest 레포트 번호) + 최종 e2etest 레포트
 - PO와 SP는 병렬로 제품 검증 실행:
   - **PO** (product-owner): 스크린샷 + Playwright MCP로 사용자 관점 순회
-  - **SP** (service-planner): 스크린샷 기반 UI/UX 레이아웃 검수
+  - **SP** (service-planner): 스크린샷 기반 UI/UX 레이아웃 검수. 각 화면을 프로토타입 동일 화면  
+    (`.temp/coverage/{화면 ID}-proto.png` 또는 `{PROTOTYPE_DIR}` HTML)과 대조하고, 커버리지 리포트의  
+    Known Gaps·N/A 항목이 제품 품질에 미치는 영향을 판단
 - **EXPECTED OUTCOME**:
   - `docs/develop/test/verify-po-{N}.md` (PO 제품 검증 레포트)
   - `docs/develop/test/verify-sp-{N}.md` (SP 제품 검증 레포트)

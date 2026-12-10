@@ -9,6 +9,7 @@
 - `AGENTS.md > ### develop > 지원 변수 > TEST_MODE = AUTO`
 - `docs/develop/dev-plan.md` (TC-01~N 비즈니스 시나리오 + GAP-01~08 공통 시나리오)
 - `docs/develop/api-test-result.md` (Phase 3 / Step 3 산출물 — 본 Step 진입 사전조건)
+- `docs/develop/test/prototype-coverage-{N}.md` (Phase 3 / Step 4 산출물 — 본 Step 진입 사전조건)
 - 실행된 백킹/백엔드/프론트/AI 서비스 (Step 1-2a에서 기동)
 
 ## 개요
