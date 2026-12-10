@@ -1001,6 +1001,7 @@ kubectl get po -n sonarqube
 - Jenkins Credential 등록: 위에서 발급한 Token으로 등록
 - SonarQube Server 설정: Jenkins System 설정에서 서버 URL 및 Token Credential 등록
 
+<!-- IF BACKEND_STACK == JAVA -->
 **Backend 루트 build.gradle 수정** (SonarQube + JaCoCo 연동):
 
 Backend 프로젝트의 루트 `build.gradle`에 아래 설정을 추가해야 SonarQube 코드 품질 분석이 동작함.
@@ -1130,6 +1131,77 @@ ls {서비스명}/build/reports/jacoco/test/jacocoTestReport.xml
 
 > BUILD SUCCESSFUL 메시지와 함께 각 서비스의 `jacocoTestReport.xml`이 존재하면 정상.
 > 이 상태에서 CI 파이프라인(Jenkins/GitHub Actions)을 실행하면 SonarQube 분석까지 정상 동작함.
+<!-- ELIF BACKEND_STACK == PYTHON -->
+**Backend 빌드 설정**: Python 백엔드는 루트 `build.gradle`이 없으므로 빌드 설정 수정 불필요.  
+SonarQube 분석은 CI 파이프라인의 `sonar-scanner` CLI가 서비스별 `coverage.xml`을 읽어 수행.  
+커버리지 리포트 생성용 `pytest-cov`는 develop `dev` 의존성에 없으므로 테스트 실행 시 별도 설치.
+
+#### 백엔드 단위테스트 실행 및 에러 해결
+
+CI 파이프라인 실행 전에 서비스별 단위테스트와 커버리지 리포트 생성을 로컬에서 확인.  
+테스트 실패 시 CI 파이프라인도 실패하므로, 이 단계에서 모든 에러를 해결해야 함.
+
+**1) 백엔드 서비스 목록 확인**
+
+`.run/*.run.xml`에 `PythonConfigurationType`이 있는 디렉토리가 백엔드 서비스임.
+```bash
+grep -l 'type="PythonConfigurationType"' */.run/*.run.xml | cut -d/ -f1 | sort -u
+```
+
+**2) 서비스별 가상환경 준비 및 테스트 실행**
+
+서비스마다 의존성이 독립이므로 서비스 디렉토리의 `.venv`에서 설치·테스트 수행 (한 환경에 섞으면 버전 충돌 가능).  
+develop 단계에서 만든 `{서비스명}/.venv`가 있으면 재사용. 모든 서비스에 반복:
+```bash
+cd {서비스명}
+[ -d .venv ] || python -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -e ".[dev]" pytest-cov
+.venv/bin/python -m pytest --cov=app --cov-report=xml
+cd ..
+```
+
+> Windows는 `.venv/bin/python` 대신 `.venv\Scripts\python.exe` 사용.  
+> 반드시 서비스 디렉토리에서 실행 (`pyproject.toml`의 `testpaths`·`pythonpath` 기준이 서비스 디렉토리).  
+> `--cov=app`은 `app/` 패키지만 측정하며, 리포트는 `{서비스명}/coverage.xml`에 생성됨.
+
+**3) 테스트 실패 시 상세 확인**
+
+실패 지점을 특정하기 위해 서비스 디렉토리에서 상세 로그로 재실행:
+```bash
+.venv/bin/python -m pytest -x -vv                       # 첫 실패에서 중단, 상세 출력
+.venv/bin/python -m pytest tests/{테스트파일}.py -vv    # 특정 테스트 파일만 실행
+```
+
+**4) 주요 에러 유형 및 해결 방법**
+
+| 에러 유형 | 증상 | 해결 방법 |
+|----------|------|----------|
+| 작업 디렉토리 오류 | `ModuleNotFoundError: No module named 'app'` | 서비스 디렉토리(`{서비스명}/`)에서 실행. `pip install -e ".[dev]"` 설치 여부와 `[tool.pytest.ini_options]`의 `pythonpath = ["."]` 확인 |
+| DB·환경변수 의존 | `Connection refused`, 필수 환경변수 누락 에러 | 단위 테스트는 가짜 포트(Fake) 주입으로 DB 없이 검증 (develop 테스트 표준). 실제 DB가 필요한 어댑터 테스트는 테스트용 환경변수(SQLite URL 등) 지정 또는 CI 대상에서 분리 |
+| pytest-asyncio 모드 | `async def functions are not natively supported`, 비동기 테스트 skip | `[tool.pytest.ini_options]`에 `asyncio_mode = "auto"` 확인. `pytest-asyncio` 설치 여부 확인 |
+| pytest-cov 미설치 | `error: unrecognized arguments: --cov` | `.venv/bin/python -m pip install pytest-cov` 실행 (develop `dev` 의존성에 미포함) |
+| 테스트 미수집 | `no tests ran` (종료 코드 5) | `tests/` 디렉토리와 `test_*.py` 파일명 확인. 종료 코드 5도 CI에서 실패로 처리됨 |
+| 외부 API 의존 | `ConnectError`, 타임아웃 | 가짜 클라이언트 주입으로 외부 호출 제거 (develop 테스트 표준) |
+
+**5) .gitignore 추가**
+
+커버리지 산출물이 커밋되지 않도록 루트 `.gitignore`에 추가 (develop에서 추가한 `.venv/` 등은 유지):
+```
+coverage.xml
+.coverage
+```
+
+**6) 테스트 성공 확인**
+
+모든 서비스의 테스트 통과 후 커버리지 리포트 생성 확인:
+```bash
+ls {서비스명}/coverage.xml
+```
+
+> 모든 서비스에서 테스트 실패 0건이고 `{서비스명}/coverage.xml`이 존재하면 정상.  
+> 이 상태에서 CI 파이프라인(Jenkins/GitHub Actions)을 실행하면 SonarQube 분석까지 정상 동작함.
+<!-- ENDIF -->
 
 ---
 

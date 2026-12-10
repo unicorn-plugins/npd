@@ -42,9 +42,11 @@ ELSE IF CI_TOOL == GitHubActions:
 ## 백엔드/프론트엔드/AI 감지 로직
 
 > 백엔드, 프론트엔드, AI 서비스는 별도 프로젝트(리포지토리)에 있을 수 있다. 스킬은 현재 프로젝트의 유형을 자동 감지하여 해당하는 파이프라인만 생성한다.
-> - **백엔드 감지**: `settings.gradle` 또는 `build.gradle` 존재
-> - **프론트엔드 감지**: `package.json` 존재 (settings.gradle 없음)
-> - **AI 서비스 감지**: `pyproject.toml` 존재
+> - **백엔드 감지**: JAVA는 `settings.gradle` 또는 `build.gradle` 존재,  
+>   PYTHON은 `.run/*.run.xml`에 `PythonConfigurationType`이 있는 서비스 디렉토리 존재
+> - **프론트엔드 감지**: `package.json` 존재
+> - **AI 서비스 감지**: `pyproject.toml` 존재 (PYTHON이면 백엔드 서비스 디렉토리 제외)
+> - 상세 규칙: `phase0-presetup.md` Step 5
 > - **여러 유형이 공존하는 경우**: Phase 0 / Step 5에서 사용자에게 확인 후 해당하는 파이프라인 모두 생성
 
 ### ⚠️ 모노레포(여러 유형 공존) 파일 충돌 방지
@@ -57,8 +59,10 @@ ELSE IF CI_TOOL == GitHubActions:
 ## Step 1. 백엔드 CI/CD 파이프라인 작성 → Agent: devops-engineer
 
 - **GUIDE**: 위 의존 가이드의 백엔드 가이드 + ArgoCD 가이드 (manifest 업데이트 스크립트)
-- **CONTEXT**: Phase 0 / Step 8 + Phase 2 / Step 4에서 조립·보완된 `[실행정보]` 블록 포함
+- **CONTEXT**: Phase 0 / Step 8 + Phase 2 / Step 4에서 조립·보완된 `[실행정보]` 블록 포함 (`BACKEND_STACK` 포함)
 - **TASK**: 가이드의 **Jenkinsfile 템플릿**을 **그대로 사용**하여 `{플레이스홀더}`만 실제 값으로 치환. 가이드의 'Jenkins Job 생성 및 빌드 실행' 섹션을 따라 Job 생성, 빌드 실행, 결과 검증까지 수행
+  - 템플릿은 `BACKEND_STACK` 블록(JAVA: Gradle, PYTHON: pytest·sonar-scanner·`PROJECT_FOLDER`)에 해당하는 것만 사용
+  - PYTHON 확인: 생성한 파이프라인 파일에 `gradlew`·`BUILD_LIB_DIR` 없음
 - **EXPECTED OUTCOME**:
   - Jenkins: `deployment/cicd/Jenkinsfile-backend`, `docs/cicd/deploy-jenkins-cicd-back-result.md`
   - GitHub Actions: `.github/workflows/backend-cicd.yaml`, `docs/cicd/deploy-actions-cicd-back-result.md`

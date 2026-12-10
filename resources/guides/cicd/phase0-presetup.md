@@ -7,7 +7,7 @@
 
 - `{PROJECT_DIR}/AGENTS.md > ## 워크플로우 진행상황 > ### deploy` (Step 4 환경 정보 복원)
 - `~/.ssh/config` (VM_HOST 매핑)
-- 프로젝트 루트의 `settings.gradle` / `package.json` / `pyproject.toml` (Step 5 자동 감지)
+- 프로젝트 루트의 `settings.gradle` / `package.json` / `pyproject.toml`, 서비스별 `.run/*.run.xml` (Step 5 자동 감지)
 - 프로젝트 루트의 `deployment/k8s/` (Step 5 사전 검증)
 - `git remote get-url origin` (Step 6 매니페스트 레포 URL 결정)
 
@@ -23,9 +23,11 @@
 - Phase 0 / Step 2 (진행 모드 선택)·Step 3 (CI 도구 선택)은 자동 진행 모드에서도 수행
 - deploy 환경 정보(Phase 0 / Step 4)는 `### deploy` 상태에서 자동 복원 (질문 없음)
 - Phase 1 ~ Phase 3 실행 중에는 `<!--ASK_USER-->` 호출하지 않음
-- 자동 감지 가능 항목: SYSTEM_NAME (settings.gradle), FRONTEND_SERVICE (package.json), AI_SERVICE (pyproject.toml)
+- 자동 감지 가능 항목: BACKEND_STACK (`### deploy`), SYSTEM_NAME (JAVA: settings.gradle, PYTHON: AGENTS.md `ROOT`),  
+  FRONTEND_SERVICE (package.json), AI_SERVICE (pyproject.toml)
 
-> **조건부 필드**: `FRONTEND_SERVICE`는 `package.json` 감지 시에만, `AI_SERVICE`는 `pyproject.toml` 감지 시에만 `[실행정보]`에 포함. 순수 AI 프로젝트는 FRONTEND_SERVICE 없이 AI_SERVICE만 포함 가능.
+> **조건부 필드**: `FRONTEND_SERVICE`는 `package.json` 감지 시에만, `AI_SERVICE`는 AI 서비스 감지 시에만  
+> `[실행정보]`에 포함. 순수 AI 프로젝트는 FRONTEND_SERVICE 없이 AI_SERVICE만 포함 가능.
 
 ---
 
@@ -96,6 +98,7 @@ CI/CD 도구(Jenkins, SonarQube, ArgoCD) 웹 UI 접속을 위해 로컬 PC의 ho
 
 | deploy 필드 | 바인딩 변수 | 비고 |
 |-------------|------------|------|
+| BACKEND_STACK | `{BACKEND_STACK}` | JAVA/PYTHON. 없으면 SKILL.md `백엔드 스택 결정` 순서로 판별 |
 | CLOUD | `{CLOUD}` | Cloud 서비스 |
 | 레지스트리유형 | `{레지스트리유형}` | DockerHub/ECR/ACR/GCR |
 | IMG_REG | `{IMG_REG}` | 레지스트리 URL |
@@ -131,9 +134,20 @@ ssh -o ConnectTimeout=5 -o StrictHostKeyChecking=accept-new {VM_HOST} exit
 > 백엔드와 프론트엔드는 별도 프로젝트(리포지토리)에 있을 수 있다. 현재 프로젝트의 유형을 자동 감지하여 이후 단계에서 해당하는 파이프라인만 생성한다.
 
 **프로젝트 유형 자동 감지:**
+<!-- IF BACKEND_STACK == JAVA -->
 - **백엔드 감지**: `settings.gradle` 또는 `build.gradle` 존재
 - **프론트엔드 감지**: `package.json` 존재 (settings.gradle 없음)
 - **AI 서비스 감지**: `pyproject.toml` 존재 (settings.gradle, package.json 없음)
+<!-- ELIF BACKEND_STACK == PYTHON -->
+- **백엔드 감지**: `.run/*.run.xml`에 `PythonConfigurationType`이 있는 서비스 디렉토리 존재
+  ```bash
+  grep -l "PythonConfigurationType" */.run/*.run.xml | cut -d/ -f1 | sort -u
+  ```
+- **프론트엔드 감지**: `package.json` 존재
+- **AI 서비스 감지**: `pyproject.toml`이 있는 디렉토리 중 **백엔드 서비스 디렉토리를 제외한** 디렉토리  
+  (`### deploy`·`### develop`에 AI 서비스 디렉토리가 기록되어 있으면 그 값 우선)
+- 백엔드 서비스의 `pyproject.toml`을 AI 서비스로 판단하지 않음
+<!-- ENDIF -->
 - **복합 프로젝트 (여러 유형 파일 공존)**: 사용자에게 확인 후 해당하는 파이프라인 모두 생성
 
 **기존 K8s 매니페스트 존재 검증:**
@@ -145,20 +159,22 @@ ls deployment/k8s/
 > `deployment/k8s/` 디렉토리가 없으면 `/npd:deploy` Phase 5를 먼저 완료하도록 안내하고 중단한다.
 
 **프로젝트명 자동 감지:**
-- **SYSTEM_NAME**: `settings.gradle` 파일에서 `rootProject.name` 값을 파싱하여 자동 감지
+- **SYSTEM_NAME**: JAVA는 `settings.gradle` 파일의 `rootProject.name`, PYTHON은 AGENTS.md `ROOT` 값
 - **FRONTEND_SERVICE**: `package.json` 파일에서 `name` 필드를 파싱하여 자동 감지
-- **AI_SERVICE**: `pyproject.toml` 파일에서 `[tool.poetry] name` 필드를 파싱하여 자동 감지. `pyproject.toml`이 없으면 AI 서비스 디렉토리명 사용
+- **AI_SERVICE**: AI 서비스 `pyproject.toml`의 `[project] name` → `[tool.poetry] name` → AI 서비스 디렉토리명 순
 - 감지 실패 시 ASK_USER로 수동 입력
 
 ```bash
-# SYSTEM_NAME 자동 감지
+# SYSTEM_NAME 자동 감지 (JAVA)
 grep "rootProject.name" settings.gradle | sed "s/rootProject.name = '//;s/'//"
+# SYSTEM_NAME 자동 감지 (PYTHON): AGENTS.md의 ROOT 값
+grep -oE "ROOT: *[A-Za-z0-9_-]+" AGENTS.md | head -1 | sed "s/ROOT: *//"
 
 # FRONTEND_SERVICE 자동 감지
 cat package.json | python3 -c "import sys,json; print(json.load(sys.stdin)['name'])"
 
-# AI_SERVICE 자동 감지
-grep -A5 '^\[tool\.poetry\]' pyproject.toml | grep 'name' | sed 's/.*= *"//;s/"//'
+# AI_SERVICE 자동 감지 ([project] → [tool.poetry] 순, 없으면 디렉토리명)
+python3 -c "import sys,tomllib;d=tomllib.load(open(sys.argv[1],'rb'));print(d.get('project',{}).get('name') or d.get('tool',{}).get('poetry',{}).get('name',''))" {AI 서비스 디렉토리}/pyproject.toml
 ```
 
 ---

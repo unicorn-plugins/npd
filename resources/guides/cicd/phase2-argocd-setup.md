@@ -48,6 +48,10 @@
 
 **EXPECTED OUTCOME:**
 - 매니페스트 레포지토리 구조 생성 (Kustomize base/overlays — `{ENVIRONMENTS}` 환경만)
+<!-- IF BACKEND_STACK == PYTHON -->
+- DB 사용 서비스(`alembic.ini` 보유)의 마이그레이션 Job(`job-migrate.yaml`)을 base에 포함하고,  
+  ConfigMap·Secret·Job에 ArgoCD 동기화 주석 추가 (가이드 '마이그레이션 Job 동기화 순서' 참조)
+<!-- ENDIF -->
 - ArgoCD 매니페스트 레포지토리 인증 등록 (Private 레포인 경우)
 - ArgoCD Application YAML 파일 생성 (`argocd/*.yaml` — `{ENVIRONMENTS}` 환경만)
 - ArgoCD Application 등록 완료

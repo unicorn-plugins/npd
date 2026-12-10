@@ -33,6 +33,7 @@ ArgoCD GitOps 방식의 CD를 위해 매니페스트 레포지토리를 구성�
 - {MANIFEST_REPO_URL}: 매니페스트 레포지토리 URL
 - {NAMESPACE}: K8s 네임스페이스
 - {ENVIRONMENTS}: 배포 환경 목록 (쉼표 구분, 예: `dev,staging`)
+- {BACKEND_STACK}: 백엔드 스택 (JAVA / PYTHON) — 가이드 IF 블록 분기에 사용
 
 예시)
 ```
@@ -46,6 +47,7 @@ ArgoCD GitOps 방식의 CD를 위해 매니페스트 레포지토리를 구성�
 - MANIFEST_REPO_URL: https://github.com/cna-bootcamp/phonebill-manifest.git
 - NAMESPACE: phonebill
 - ENVIRONMENTS: dev,staging
+- BACKEND_STACK: JAVA
 ```
 
 ### 작업 편의를 위한 환경변수
@@ -61,6 +63,7 @@ ArgoCD GitOps 방식의 CD를 위해 매니페스트 레포지토리를 구성�
 - {MANIFEST_DIR}: .
 
 ### 백엔드 서비스명 확인
+<!-- IF BACKEND_STACK == JAVA -->
 ${BACKEND_DIR}/settings.gradle에서 확인.
 {SERVICE_NAMES}: include 'common'하위의 include문 뒤의 값임
 
@@ -74,6 +77,14 @@ include 'user-service'
 include 'order-service'
 include 'payment-service'
 ```
+<!-- ELIF BACKEND_STACK == PYTHON -->
+${BACKEND_DIR} 하위에서 `.run/*.run.xml`에 `PythonConfigurationType`이 있는 디렉토리명이 서비스명임.
+```bash
+cd ${BACKEND_DIR} && grep -l 'type="PythonConfigurationType"' */.run/*.run.xml | cut -d/ -f1 | sort -u
+```
+
+`{서비스명}/alembic.ini`가 있는 서비스는 DB 사용 서비스로, 마이그레이션 Job 대상임.
+<!-- ENDIF -->
 
 ### AI 서비스명 확인
 ${AI_DIR}/pyproject.toml에서 확인.
@@ -204,6 +215,22 @@ cp -r ${AI_DIR}/.github/kustomize ${MANIFEST_DIR}/${AI_SERVICE}/
     └── {AI_SERVICE}-staging.yaml
 ```
 
+<!-- IF BACKEND_STACK == PYTHON -->
+> **마이그레이션 Job (선택)**: DB 사용 서비스(`{서비스명}/alembic.ini` 보유)는 서비스 디렉토리에 `job-migrate.yaml` 추가.  
+> 원본은 deploy 산출물 `deployment/k8s/{서비스명}/job-migrate-{서비스명}.yaml`이며,  
+> 매니페스트 레포에서는 이 가이드의 일반명 규칙에 맞춰 `job-migrate.yaml`로 저장.  
+> 동기화 주석은 아래 '마이그레이션 Job 동기화 순서' 참조. DB 미사용 서비스는 Job 없음.
+
+```
+│       │   ├── {서비스1}/
+│       │   │   ├── configmap.yaml
+│       │   │   ├── deployment.yaml
+│       │   │   ├── job-migrate.yaml      ← DB 사용 서비스만
+│       │   │   ├── secret.yaml
+│       │   │   └── service.yaml
+```
+<!-- ENDIF -->
+
 #### 리소스 파일 설명
 
 | 리소스 파일 | 설명 | 위치 |
@@ -260,6 +287,120 @@ resources:
   - secret-imagepull.yaml
   - ingress.yaml
 ```
+
+<!-- IF BACKEND_STACK == PYTHON -->
+**`base/kustomization.yaml`** (PYTHON, DB 사용 서비스의 Job 추가):
+```yaml
+resources:
+  - common/
+  - {서비스1}/configmap.yaml
+  - {서비스1}/deployment.yaml
+  - {서비스1}/job-migrate.yaml    # DB 사용 서비스만
+  - {서비스1}/secret.yaml
+  - {서비스1}/service.yaml
+  ...
+```
+
+#### 마이그레이션 Job 동기화 순서 (ArgoCD 주석)
+
+CI는 `kubectl`을 사용하지 않으므로 "설정 → 마이그레이션 → 배포" 순서를 ArgoCD 동기화 주석으로 보장.  
+주석은 매니페스트 레포 사본에만 추가하고 deploy의 `deployment/k8s/` 원본은 변경하지 않음.
+
+| 리소스 | 주석 | 효과 |
+|--------|------|------|
+| ConfigMap·Secret (common/·서비스별, ImagePull Secret 포함) | `argocd.argoproj.io/sync-wave: "-2"` | 가장 먼저 적용 |
+| Job (`job-migrate.yaml`) | `argocd.argoproj.io/hook: Sync`<br>`argocd.argoproj.io/sync-wave: "-1"`<br>`argocd.argoproj.io/hook-delete-policy: BeforeHookCreation` | 설정 적용 후 실행, 완료까지 대기, 동기화마다 재생성 |
+| Deployment·Service·Ingress | 주석 없음 (기본 wave 0) | 마이그레이션 성공 후 적용 |
+
+- Job의 `spec.ttlSecondsAfterFinished` 삭제 (deploy 원본에 있음).  
+  ArgoCD가 훅 결과를 읽기 전에 Job이 삭제되면 동기화가 훅을 계속 대기함. 훅 정리는 `hook-delete-policy`로 처리
+- 이미지는 Deployment와 같은 이미지명 유지  
+  → CI의 `kustomize edit set image`가 Job 이미지도 함께 변경하므로 CI 수정 불필요
+- 동기화마다 Job이 재실행되나, `alembic upgrade head`는 반영할 리비전이 없으면 변경 없이 종료
+
+설계 근거:
+- PreSync 훅 미사용: 첫 동기화 때 ConfigMap·Secret보다 먼저 실행되어 `envFrom` 대상이 없어 실패
+- 일반 리소스(훅 아님)로 두지 않음: Job의 `spec.template`은 변경 불가이므로 CI가 image tag를 바꾸면  
+  `field is immutable` 오류로 동기화 실패
+- Sync 훅 + wave: 같은 Sync phase 안에서 훅과 일반 리소스가 wave 순서로 진행되며,  
+  ArgoCD는 앞 wave가 Healthy(Job은 완료)가 된 뒤 다음 wave를 적용
+
+예시) `{서비스1}/job-migrate.yaml`
+```yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate-{서비스1}
+  namespace: {NAMESPACE}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 2
+  # ttlSecondsAfterFinished 사용 금지 (훅 정리는 hook-delete-policy)
+  template:
+    spec:
+      restartPolicy: Never
+      imagePullSecrets:
+        - name: {SYSTEM_NAME}                            # Deployment와 동일
+      containers:
+        - name: migrate
+          image: {IMG_REG}/{IMG_ORG}/{서비스1}:latest    # Deployment와 같은 이미지명
+          imagePullPolicy: Always
+          command: ["python", "-m", "alembic", "upgrade", "head"]
+          envFrom:                                       # Deployment와 동일
+            - configMapRef:
+                name: cm-common
+            - configMapRef:
+                name: cm-{서비스1}
+            - secretRef:
+                name: secret-common
+            - secretRef:
+                name: secret-{서비스1}
+```
+
+예시) ConfigMap·Secret 주석 (common/·서비스별 `configmap.yaml`, `secret.yaml`, `secret-imagepull.yaml` 공통)
+```yaml
+metadata:
+  name: cm-{서비스1}
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+```
+
+#### 마이그레이션 Job 검증
+
+매니페스트 레포 Push 전에 Kustomize 결과에서 Job 포함·주석·이미지 확인:
+```bash
+# Job 포함 및 주석 확인 (주석은 알파벳순 출력: hook, hook-delete-policy, sync-wave)
+kubectl kustomize {SYSTEM_NAME}/kustomize/overlays/dev | grep -A6 "kind: Job"
+
+# ConfigMap·Secret wave 확인
+kubectl kustomize {SYSTEM_NAME}/kustomize/overlays/dev | grep -c 'sync-wave: "-2"'
+
+# 이미지 변경 반영 확인: Deployment와 Job의 이미지 태그가 같아야 함
+cd {SYSTEM_NAME}/kustomize/overlays/dev
+kustomize edit set image {이미지명}={이미지명}:dev-verify
+kubectl kustomize . | grep "image:"
+git checkout -- kustomization.yaml    # 검증용 변경 원복
+cd -
+```
+
+> `kustomize` CLI가 없으면 overlay `images:` 항목의 태그가 Deployment와 Job 모두에 적용되는지 `grep "image:"`로 확인.
+
+#### 트러블슈팅 (마이그레이션 Job)
+
+| 증상 | 원인 | 조치 |
+|------|------|------|
+| 동기화 `Failed`, Deployment 이미지 미갱신 | 마이그레이션 Job 실패로 Sync phase 중단 (스키마 미반영 상태의 새 버전 배포를 막는 의도된 동작) | `argocd app get {SYSTEM_NAME}-{env}`로 실패 리소스 확인, `kubectl logs job/migrate-{서비스명} -n {NAMESPACE}`로 원인 확인 후 수정·재동기화 |
+| `field is immutable` (Job `spec.template`) | Job에 훅 주석 누락 → 일반 리소스로 갱신 시도 | `hook: Sync`, `hook-delete-policy: BeforeHookCreation` 추가. 기존 Job은 `kubectl delete job migrate-{서비스명} -n {NAMESPACE}` 후 재동기화 |
+| Job Pod `CreateContainerConfigError` (ConfigMap·Secret 없음) | ConfigMap·Secret wave 주석 누락 또는 PreSync 훅 사용 | ConfigMap·Secret에 `sync-wave: "-2"`, Job은 `hook: Sync` 확인 |
+| 동기화가 Job 단계에서 계속 대기 | Job의 `ttlSecondsAfterFinished`로 ArgoCD가 결과를 읽기 전에 Job 삭제 | `ttlSecondsAfterFinished` 삭제 후 재동기화 |
+
+> `argocd` CLI가 없으면 아래 명령으로 확인.  
+> `kubectl get application {SYSTEM_NAME}-{env} -n argocd -o jsonpath='{.status.operationState.message}'`  
+> 실패한 Job은 다음 동기화에서 재생성(`BeforeHookCreation`)되기 전까지 남아 있어 로그 확인 가능.
+<!-- ENDIF -->
 
 ### ArgoCD Application YAML 생성
 
@@ -420,6 +561,12 @@ CI 파이프라인(Jenkins/GitHub Actions)의 마지막 단계에서 매니페�
 - [ ] CI/CD 분리 원칙 준수 (CI: 빌드·푸시·manifest tag 업데이트, CD: ArgoCD 자동 배포)
 - [ ] 매니페스트 레포지토리 구성 (Kustomize base/overlays 구조, 서비스별 ConfigMap/Secret 포함)
 - [ ] 공용 리소스 구성 (common/ 디렉토리에 공통 ConfigMap, Secret, ImagePull Secret, Ingress 포함)
+<!-- IF BACKEND_STACK == PYTHON -->
+- [ ] DB 사용 서비스의 `job-migrate.yaml`을 base에 포함하고 `base/kustomization.yaml` resources에 등록
+- [ ] ConfigMap·Secret wave `-2`, Job Sync 훅·wave `-1`·`BeforeHookCreation` 주석 추가
+- [ ] Job `ttlSecondsAfterFinished` 삭제
+- [ ] `kubectl kustomize` 결과에서 Job 주석과 Deployment와 같은 이미지 태그 확인
+<!-- ENDIF -->
 - [ ] ArgoCD Application YAML 서비스별 x `{ENVIRONMENTS}` 환경별 생성
 - [ ] ArgoCD Application 등록 완료
 - [ ] 시크릿 하드코딩 금지

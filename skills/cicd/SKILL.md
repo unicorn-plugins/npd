@@ -31,6 +31,22 @@ ArgoCD GitOps 방식으로 CD를 분리하는 파이프라인을 구축한다.
 AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
 로딩 실패 시 사용자에게 `/npd:create`을 먼저 수행하라고 안내하고 종료.
 
+### 백엔드 스택 결정 (`BACKEND_STACK`)
+
+Phase 0 / Step 4(deploy 환경 정보 복원)에서 아래 순서로 `BACKEND_STACK`(JAVA | PYTHON)을 결정하고 `### cicd`에 기록.
+
+1. `AGENTS.md > ### cicd > BACKEND_STACK` (재개 시)
+2. `AGENTS.md > ### deploy > BACKEND_STACK`
+3. `AGENTS.md > ### develop > 지원 변수 > BACKEND_STACK`
+4. 파일 감지: 루트 `settings.gradle`·`pom.xml` → `JAVA`,  
+   `*/.run/*.run.xml`에 `PythonConfigurationType`이 있는 서비스 디렉토리 → `PYTHON`
+5. 판별 불가 시 사용자에게 질문
+
+- 가이드의 `<!-- IF BACKEND_STACK == ... -->` 블록은 아래 프로토콜 규칙으로 처리 (cicd는 `BACKEND_STACK`만 사용)  
+  `{NPD_PLUGIN_DIR}/resources/guides/develop/conditional-branching-protocol.md`
+- 모든 devops-engineer 호출 프롬프트의 `[실행정보]`에 `BACKEND_STACK` 포함
+- AI 서비스 파이프라인은 `BACKEND_STACK`과 무관하게 Python 기준
+
 ## 에이전트 호출 규칙
 
 | 에이전트 | FQN |
@@ -55,12 +71,12 @@ AGENTS.md 파일에서 `## 환경변수` 섹션의 환경변수 로딩.
 
 | 플레이스홀더 | 출처 | 설명 |
 |------------|------|------|
-| `{SYSTEM_NAME}` | `[실행정보]` | 백엔드 시스템명 (settings.gradle의 rootProject.name) |
+| `{SYSTEM_NAME}` | `[실행정보]` | 백엔드 시스템명 (JAVA: settings.gradle의 rootProject.name, PYTHON: AGENTS.md `ROOT`) |
 | `{FRONTEND_SERVICE}` | `[실행정보]` | 프론트엔드 서비스명 (package.json의 name). `package.json` 감지 시에만 포함 |
-| `{AI_SERVICE}` | `[실행정보]` | AI 서비스명 (pyproject.toml의 [tool.poetry] name). `pyproject.toml` 감지 시에만 포함 |
-| `{SERVICE_NAMES}` | `settings.gradle` 파싱 | 백엔드 서비스명 목록 (include 'common' 하위). `[실행정보]`에 포함되지 않으며, 에이전트가 settings.gradle에서 직접 파싱 |
+| `{AI_SERVICE}` | `[실행정보]` | AI 서비스명 (`[project] name` → `[tool.poetry] name` → 디렉토리명). AI 서비스 감지 시에만 포함 |
+| `{SERVICE_NAMES}` | 에이전트가 직접 파싱 | 백엔드 서비스명 목록. `[실행정보]`에 미포함. JAVA: `settings.gradle`의 include 'common' 하위, PYTHON: `*/.run/*.run.xml`에 `PythonConfigurationType`이 있는 디렉토리 |
 | `{서비스명1}`, `{서비스명2}` ... | `{SERVICE_NAMES}`의 개별 항목 | 가이드 내 예시에서 사용하는 반복 표기 |
-| `{PYTHON_VERSION}` | `pyproject.toml` 파싱 | Python 버전. `[tool.poetry.dependencies]`의 python 필드. 미감지 시 3.11 |
+| `{PYTHON_VERSION}` | AGENTS.md·`pyproject.toml` | Python 버전. AGENTS.md `### develop > 기술스택` 값 → `requires-python` 또는 `[tool.poetry.dependencies] python` 하한 (AI 서비스·PYTHON 백엔드 공통) |
 
 > **주의**: 가이드 파일마다 `{SERVICE_NAME1}` (밑줄 없음), `{SERVICE_NAME_1}` (밑줄 있음), `{서비스명1}` (한글), `{SERVICE_NAMEN}` (N번째를 의미하는 말줄임) 등이 혼용됩니다. 모두 동일하게 `{SERVICE_NAMES}`의 개별 항목을 의미합니다.
 
@@ -103,6 +119,7 @@ CI 도구에 따라 참조할 가이드 파일이 결정된다. **클라우드�
 - CI_TOOL: {Jenkins|GitHubActions} (Phase 0 / Step 3에서 기록)
 - CLOUD: {AWS|Azure|GCP} (`### deploy`에서 복원)
 - 레지스트리유형: {DockerHub|ECR|ACR|GCR}
+- BACKEND_STACK: {JAVA|PYTHON} (Phase 0 / Step 4에서 기록)
 - AI_SERVICE: {값}
 - MANIFEST_REPO_URL: {값} (Phase 0 / Step 6에서 기록)
 - VM_HOST: {값}
@@ -148,10 +165,10 @@ CI/CD 도구 웹 UI 접속용 hosts 파일 등록 확인.
 Jenkins / GitHub Actions 선택.
 
 #### Step 4. deploy 환경 정보 복원
-`AGENTS.md > ### deploy`에서 CLOUD/레지스트리/VM_HOST/K8S 변수 바인딩.
+`AGENTS.md > ### deploy`에서 CLOUD/레지스트리/VM_HOST/K8S 변수 바인딩 + `BACKEND_STACK` 결정.
 
 #### Step 5. 프로젝트 유형 감지 및 사전 검증
-백/프/AI 자동 감지 + K8s 매니페스트 존재 검증 + 프로젝트명 자동 감지.
+백/프/AI 자동 감지(`BACKEND_STACK` 기준) + K8s 매니페스트 존재 검증 + 프로젝트명 자동 감지.
 
 #### Step 6. 매니페스트 레포지토리 URL 결정
 `{org}/{SYSTEM_NAME}-manifest.git` 자동 결정.
@@ -187,7 +204,7 @@ Step 1 완료 후, 아래 도구를 **병렬로 설치** (각각 독립 에이�
 | Sub-step | 가이드 섹션 | 설치 내용 |
 |----------|-----------|----------|
 | **Step 2-1** | Phase 2 | Jenkins Helm 설치 + RBAC (CI_TOOL == Jenkins인 경우) |
-| **Step 2-2** | Phase 3 | SonarQube Helm 설치 + affinity 패치 + scale 재시작 + 백엔드 단위테스트 실행·에러 해결 |
+| **Step 2-2** | Phase 3 | SonarQube Helm 설치 + affinity 패치 + scale 재시작 + 백엔드 단위테스트·커버리지 확인 |
 | **Step 2-3** | Phase 4 | ArgoCD Helm 설치 + --insecure 검증 |
  
 > Jenkins와 ArgoCD는 cicd NodePool을, SonarQube는 sonarqube NodePool을 사용.
@@ -223,7 +240,7 @@ Step 2 (병렬 도구 설치) 완료 후:
 - 클라우드별 사전작업 완료 (StorageClass, NodePool 등)
 - Jenkins Pod 정상 실행 (CI_TOOL == Jenkins인 경우)
 - SonarQube Pod 정상 실행
-- 백엔드 단위테스트 통과 및 JaCoCo 리포트 생성 확인 (SonarQube 설정 후)
+- 백엔드 단위테스트 통과 및 커버리지 리포트 생성 확인 (JAVA: JaCoCo XML, PYTHON: 서비스별 `coverage.xml`)
 - ArgoCD Pod 정상 실행
 - Nginx 프록시 설정 완료 (SSH 자동, `nginx -t` 성공, curl 검증 통과)
 - 수동 후속 작업 안내 메시지 출력
@@ -273,6 +290,7 @@ ArgoCD Private 레포 인증용 GIT_USERNAME/GIT_TOKEN 수집.
  
 #### Step 2. ArgoCD 구성 (TASK)
 Kustomize base/overlays + ArgoCD Application YAML 생성·등록.
+PYTHON이면 DB 사용 서비스의 마이그레이션 Job을 ArgoCD Sync 훅·sync-wave 주석과 함께 포함 (`deploy-argocd-cicd.md`).
 **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 #### Step 3. 매니페스트 레포지토리 Push (POST_ACTION)
@@ -294,7 +312,7 @@ Jenkins: JENKINS_CLOUD_NAME, JENKINS_GIT_CREDENTIALS / GitHub Actions: 고정값
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 #### Step 1. 백엔드 CI/CD 파이프라인 작성
-가이드의 Jenkinsfile 템플릿 그대로 사용 + `{플레이스홀더}` 치환 + Job 생성·빌드·검증.
+가이드의 `BACKEND_STACK` 블록에 해당하는 템플릿 그대로 사용 + `{플레이스홀더}` 치환 + Job 생성·빌드·검증.
 **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 #### Step 2. 프론트엔드 CI/CD 파이프라인 작성
@@ -364,6 +382,7 @@ Step 1~3 산출물을 소스 레포에 push (Jenkins가 파이프라인 파일�
 | 6 | Phase 0의 사전 도구 체크는 설치 여부 확인만 수행. 미설치 시 Phase 1에서 가이드(`cicd-pre-setup.md`) 기반 자동 설치 진행. Phase 0에서 직접 설치 금지 |
 | 7 | `Agent: {agent-name}`이 명시된 Step은 메인 에이전트가 직접 수행 금지. 반드시 프롬프트 조립 규칙에 따라 서브에이전트 호출 |
 | 8 | 외부 가이드(`{NPD_PLUGIN_DIR}/resources/guides/cicd/*.md`)가 명시된 Step은 해당 가이드를 **반드시 Read로 로드한 뒤** 절차를 수행할 것. SKILL.md 본문의 요약만 보고 직접 수행하면 스킬 미준수로 간주 |
+| 9 | **스택 일관성**: `BACKEND_STACK` == PYTHON이면 Gradle·JDK·JaCoCo 절차 사용 금지, 마이그레이션 Job은 ArgoCD Sync 훅으로만 배포 |
 
 ## 완료 조건
 
@@ -377,6 +396,7 @@ Step 1~3 산출물을 소스 레포에 push (Jenkins가 파이프라인 파일�
 - [ ] Phase 2 / Step 4: CI 도구별 추가 정보 수집·`[실행정보]` 보완
 - [ ] Phase 3 / Step 1~3: CI/CD 파이프라인 파일 생성 (백엔드/프론트엔드/AI 해당 시) — kubectl apply 없이 manifest repo image tag 업데이트 포함
 - [ ] Phase 3 / Step 4: 소스 레포지토리 Push 완료
+- [ ] PYTHON: 백엔드 파이프라인에 `gradlew` 없음, 이미지 빌드 인자 `PROJECT_FOLDER`, 마이그레이션 Job에 Sync 훅 주석
 - [ ] Phase 4 / Step 1: 완료 보고서 작성
 - [ ] 에러 0건
 
@@ -389,6 +409,8 @@ Step 1~3 산출물을 소스 레포에 push (Jenkins가 파이프라인 파일�
 5. Phase 1 / Step 2 도구 설치 검증: `kubectl get po -n jenkins` (Jenkins 선택 시), `kubectl get po -n sonarqube`, `kubectl get po -n argocd`
 6. Phase 1 / Step 1 사전작업 검증: `kubectl get storageclass` (AWS), `kubectl get nodepool` (AWS/Azure)
 7. Phase 1 / Step 3 Nginx 검증: `ssh {VM_HOST} 'sudo nginx -t'`
+8. PYTHON: `grep -c gradlew {파이프라인 파일}` 0건, `kubectl kustomize {SYSTEM_NAME}/kustomize/overlays/{env}` 출력의 Job에  
+   `argocd.argoproj.io/hook: Sync` 주석 존재, ArgoCD 동기화 후 Job `Complete`·Pod Ready
 
 ## 상태 정리
 

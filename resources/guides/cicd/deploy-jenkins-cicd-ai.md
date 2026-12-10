@@ -22,7 +22,7 @@ CD는 ArgoCD가 매니페스트 레포지토리 변경을 감지하여 자동 �
 ### 프롬프트 제공정보 확인
 프롬프트의 '[실행정보]'섹션에서 아래정보를 확인
 - {CLOUD}: 클라우드 서비스 (AWS/Azure/GCP) — 레지스트리 로그인 분기에 사용
-- {AI_SERVICE}: AI 서비스명 (pyproject.toml의 [tool.poetry] name 필드)
+- {AI_SERVICE}: AI 서비스명 (pyproject.toml의 [project] name → [tool.poetry] name → AI 서비스 디렉토리명)
 - {IMG_REG}: container 컨테이너 이미지 레지스트리 주소
 - {JENKINS_CLOUD_NAME}: Jenkins에 설정한 k8s Cloud 이름
 - {JENKINS_GIT_CREDENTIALS}: 매니페스트 레포지토리 접근용 Jenkins Credential ID
@@ -40,23 +40,51 @@ CD는 ArgoCD가 매니페스트 레포지토리 변경을 감지하여 자동 �
 ```
 
 ### 서비스명 확인
-서비스명은 pyproject.toml에서 확인.
-- {AI_SERVICE}: pyproject.toml의 `[tool.poetry]` 섹션 `name` 필드. 없으면 디렉토리명 사용.
+AI 서비스 디렉토리의 `pyproject.toml`에서 서비스명 확인 (deploy `build-image-ai.md`와 동일 규칙).  
+Poetry 2(`poetry init`)는 PEP 621 `[project]` 테이블을, Poetry 1은 `[tool.poetry]` 테이블을 생성하므로 둘 다 확인.
+- {AI_SERVICE}: `[project] name` → `[tool.poetry] name` → (둘 다 없거나 `pyproject.toml`이 없으면) AI 서비스 디렉토리명
+- {ai-서비스-디렉토리}: 프로젝트 루트 기준 AI 서비스 디렉토리 경로.  
+  테스트 실행·SonarQube `projectBaseDir`·이미지 빌드 인자 `PROJECT_FOLDER`에 공통 사용
 
 예시)
 ```toml
+# Poetry 2 (PEP 621)
+[project]
+name = "phonebill-ai"
+version = "0.1.0"
+
+# Poetry 1
 [tool.poetry]
 name = "phonebill-ai"
 version = "0.1.0"
 ```
 
 ### Python 버전 확인
-pyproject.toml에서 Python 버전 확인.
-{PYTHON_VERSION}: `[tool.poetry.dependencies]` 섹션에서 python 필드 확인. 없으면 3.11 사용.
-```toml
-[tool.poetry.dependencies]
-python = "^3.11"
-```
+{PYTHON_VERSION}(major.minor, 예: `3.12`)은 deploy `build-image-ai.md`와 같은 순서로 결정.
+
+1. `AGENTS.md`의 `### develop > 기술스택 > Python` 버전
+2. AI 서비스 `pyproject.toml`의 Python 버전 하한  
+   - `[project] requires-python` (예: `">=3.12,<4.0"` → `3.12`)  
+   - `[tool.poetry.dependencies] python` (예: `"^3.13"` → `3.13`)
+3. 위 값이 모두 없으면 기본값 `3.12`
+
+> python 컨테이너 이미지(`python:{PYTHON_VERSION}-slim`)와 `Dockerfile-ai` 베이스 이미지의 Python 버전 일치
+
+### 의존성 설치 방식 확인
+AI 서비스 디렉토리의 파일로 CI 설치 방식 결정 (deploy `build-image-ai.md`의 poetry·pip 분기와 동일 기준).
+
+| 조건 | 의존성 도구 | CI 설치 명령 (dev 의존성 포함) |
+|------|-----------|------------------------------|
+| poetry 프로젝트 (`poetry.lock`·`[tool.poetry`·`poetry-core` 중 하나 존재) | poetry | `poetry install --no-root` |
+| `pyproject.toml` (poetry 미사용) | pip | `pip install -e ".[dev]"` |
+| `requirements.txt`만 존재 | pip | `pip install -r requirements.txt` |
+
+- 이미지 빌드(`Dockerfile-ai`)는 운영 의존성만 설치(`--only main`)하지만,  
+  CI 테스트는 pytest 등 dev 의존성이 필요하므로 `--only main` 미사용
+- `POETRY_VIRTUALENVS_CREATE=false`로 컨테이너 Python에 직접 설치 (`Dockerfile-ai`와 동일)
+- `--no-root`: 프로젝트 패키지 자체는 미설치. `python -m pytest`가 작업 디렉토리 기준으로 `app` 패키지를 import
+- `pytest-cov`는 dev 의존성에 없을 수 있으므로 의존성 설치 후 `pip install pytest-cov`로 별도 설치
+- `poetry build`(wheel 생성)는 이미지 빌드에 쓰이지 않으므로 미수행
 
 ### 이미지명 확인
 `deployment/k8s/{AI_SERVICE}/` Deployment YAML에서 컨테이너 이미지명 추출.
@@ -76,7 +104,7 @@ image: docker.io/phonebill/phonebill-ai:latest
 
 주요 구성 요소:
 - **Pod Template**: Python, Podman(또는 AKS/GKE 환경에서는 Kaniko), Git, SonarQube Scanner 컨테이너
-- **Build & Test**: Python/Poetry 기반 빌드 및 단위 테스트 (pytest)
+- **Build & Test**: 의존성 설치(poetry 또는 pip, 실패 시 중단) 및 단위 테스트(pytest), 커버리지 리포트(`coverage.xml`) 생성
 - **SonarQube Analysis**: Python 코드 품질 분석 및 Quality Gate
 - **Container Build & Push**: 30분 timeout 설정과 함께 환경별 이미지 태그로 빌드 및 푸시
 - **Manifest Repository Update**: 매니페스트 레포지토리 image tag 업데이트 (ArgoCD GitOps)
@@ -209,11 +237,26 @@ podTemplate(
 
             stage('Build & Test') {
                 container('python') {
+                    // 의존성 설치 실패 시 파이프라인 중단, 테스트 실패는 경고 후 계속 (SonarQube 단계와 동일 정책)
                     sh """
-                        pip install poetry
-                        poetry install
-                        poetry build
-                        pytest || true
+                        cd {ai-서비스-디렉토리}
+                        export POETRY_VIRTUALENVS_CREATE=false
+
+                        # poetry 프로젝트 → poetry, pyproject.toml(poetry 미사용) → pip extras, 그 외 → requirements.txt
+                        if [ -f pyproject.toml ] &&
+                           { [ -f poetry.lock ] || grep -qF -e '[tool.poetry' -e 'poetry-core' pyproject.toml; }; then
+                            pip install poetry
+                            poetry install --no-root
+                        elif [ -f pyproject.toml ]; then
+                            pip install -e ".[dev]"
+                        else
+                            pip install -r requirements.txt
+                        fi
+                        pip install pytest-cov
+
+                        # 단위 테스트 + 커버리지 리포트 (coverage.xml → SonarQube, 테스트 실패 시에도 생성)
+                        python -m pytest --cov=app --cov-report=xml \\
+                            || echo "⚠️ Tests failed, but continuing pipeline... (SonarQube 단계와 동일하게 경고만 출력)"
                     """
                 }
             }
@@ -230,6 +273,7 @@ podTemplate(
                                       timeout 300 ${sonarScannerHome}/bin/sonar-scanner \\
                                       -Dsonar.projectKey={AI_SERVICE}-${environment} \\
                                       -Dsonar.projectName={AI_SERVICE}-${environment} \\
+                                      -Dsonar.projectBaseDir={ai-서비스-디렉토리} \\
                                       -Dsonar.sources=app \\
                                       -Dsonar.tests=tests \\
                                       -Dsonar.test.inclusions=**/test_*.py,**/*_test.py \\
@@ -294,7 +338,6 @@ podTemplate(
                                     --platform linux/amd64 \\
                                     -f deployment/container/Dockerfile-ai \\
                                     --build-arg PROJECT_FOLDER="{ai-서비스-디렉토리}" \\
-                                    --build-arg EXPORT_PORT="8000" \\
                                     -t {IMG_NAME}:${environment}-${imageTag} .
 
                                 podman push {IMG_NAME}:${environment}-${imageTag}
@@ -337,7 +380,6 @@ podTemplate(
             //                 //         --dockerfile=deployment/container/Dockerfile-ai \\
             //                 //         --context=dir://. \\
             //                 //         --build-arg PROJECT_FOLDER="{ai-서비스-디렉토리}" \\
-            //                 //         --build-arg EXPORT_PORT=8000 \\
             //                 //         --destination={IMG_NAME}:${environment}-${imageTag} \\
             //                 //         --cache=false
             //                 // """
@@ -528,7 +570,9 @@ fi
 | 항목 | 값 |
 |------|-----|
 | AI_SERVICE | {값} |
+| AI 서비스 디렉토리 | {값} |
 | PYTHON_VERSION | {값} |
+| 의존성 도구 | {poetry 또는 pip} |
 
 ## 생성 파일
 | 파일 | 설명 |
@@ -547,6 +591,7 @@ Get Source → Build & Test → SonarQube Analysis → Build & Push Images → U
 |-------------|--------|
 | {AI_SERVICE} | {값} |
 | {PYTHON_VERSION} | {값} |
+| {ai-서비스-디렉토리} | {값} |
 | {IMG_REG} | {값} |
 | {IMG_NAME} | {값} |
 | {JENKINS_CLOUD_NAME} | {값} |
@@ -558,7 +603,8 @@ Get Source → Build & Test → SonarQube Analysis → Build & Push Images → U
 ## 체크리스트
 
 ### 사전 준비
-- [ ] pyproject.toml에서 프로젝트명 확인 완료
+- [ ] 서비스명 확인 완료 (`[project] name` → `[tool.poetry] name` → 디렉토리명)
+- [ ] Python 버전·의존성 설치 방식(poetry/pip) 확인 완료
 - [ ] 실행정보 섹션에서 CLOUD, IMG_REG 확인 완료
 - [ ] K8s Deployment YAML에서 이미지명(IMG_NAME) 확인 완료
 
@@ -568,10 +614,14 @@ Get Source → Build & Test → SonarQube Analysis → Build & Push Images → U
   - 변수 참조 문법 확인: `${variable}` 사용, `\${variable}` 사용 금지
   - 서비스명이 실제 {AI_SERVICE}으로 치환되었는지 확인
   - python container 이미지 이름에 올바른 Python 버전 사용: `python:{PYTHON_VERSION}-slim`
+  - Build & Test: AI 서비스 디렉토리에서 설치 방식별 명령 실행, `pytest --cov=app --cov-report=xml`로 `coverage.xml` 생성
+  - 설치 실패 시 파이프라인 중단, 테스트 실패 시 경고 후 계속 (`pytest || true` 미사용)
+  - SonarQube: `projectBaseDir`=AI 서비스 디렉토리, `sonar.sources=app`, 커버리지 경로 `coverage.xml`
+  - 이미지 빌드 인자가 `Dockerfile-ai` ARG와 일치: `PROJECT_FOLDER`만 사용 (`EXPORT_PORT` 미사용)
   - 파드 자동 정리 설정: `podRetention: never()`, `idleMinutes: 1`, `terminationGracePeriodSeconds: 3`
   - try-catch-finally 블록 포함 (예외 상황에서도 정리 로직 실행 보장)
   - 매니페스트 레포지토리 업데이트: git container로 manifest repo clone 및 image tag 업데이트 후 push
-- [ ] Dockerfile-ai 파일 생성 완료
+- [ ] `deployment/container/Dockerfile-ai` 존재 확인 (deploy 단계 산출물)
 
 ### Job 생성
 - [ ] Jenkins Job 생성 완료 (REST API 또는 UI)
@@ -593,7 +643,12 @@ Get Source → Build & Test → SonarQube Analysis → Build & Push Images → U
 **공통**
 - Jenkins Groovy에서 bash 변수 전달 시 `\${variable}` 사용 금지, `${variable}` 사용
 - `podRetention: never()`는 문자열 `'never'`가 아닌 함수 호출 형태로 작성
-- `pytest --cov` 옵션 사용 시 requirements.txt에 `pytest-cov` 패키지 필요. 미설치 시 `unrecognized arguments` 에러 발생
+- `pytest --cov` 옵션은 `pytest-cov` 패키지 필요. dev 의존성에 없을 수 있으므로 Build & Test 단계에서 별도 설치.  
+  미설치 시 `unrecognized arguments` 에러 발생
+- `ModuleNotFoundError: No module named 'app'`: AI 서비스 디렉토리로 이동 후 `python -m pytest`로 실행  
+  (`--no-root` 설치라 `app`은 작업 디렉토리 기준으로 import됨)
+- `poetry install --no-dev` 옵션 오류: Poetry 2에서 삭제된 옵션. CI는 dev 의존성이 필요하므로 `poetry install --no-root` 사용
+- 포트는 빌드 인자가 아닌 런타임 환경변수 `APP_PORT`(기본 `8000`)로 결정. `--build-arg EXPORT_PORT` 미사용
 - `cleanWs()`는 Workspace Cleanup 플러그인 필요. 미설치 시 `No such DSL method 'cleanWs'` 에러 발생. `podRetention: never()`로 Pod 자동 정리 권장
 - `deleteDir()` 사용 시 파일 권한 문제로 실패 가능 (예: Python venv). `podRetention: never()`에 의존하는 것이 안전
 - 이 가이드는 **Scripted Pipeline** 방식. Declarative Pipeline으로 작성 시 문법 차이 주의
