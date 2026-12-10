@@ -50,6 +50,10 @@ npd 플러그인에 포함된 공유자원 목록.
 | deploy | deploy-k8s-front | 프론트엔드 Kubernetes 배포 | [상세](guides/deploy/deploy-k8s-front.md) |
 | deploy | deploy-actions-cicd-back | 백엔드 GitHub Actions CI/CD | [상세](guides/deploy/deploy-actions-cicd-back.md) |
 | deploy | deploy-actions-cicd-front | 프론트엔드 GitHub Actions CI/CD | [상세](guides/deploy/deploy-actions-cicd-front.md) |
+| mcp | mcp-server-design | 애플리케이션 API의 MCP 노출 설계 (Tools·Resources·Prompts 매핑, 전송·인증·고급 기능 선택) | [상세](guides/mcp/mcp-server-design.md) |
+| mcp | mcp-server-dev | MCP 어댑터 서버 구현 (Python SDK v2, MCP 2026-07-28, MRTR·변경 알림·캐시 힌트) | [상세](guides/mcp/mcp-server-dev.md) |
+| mcp | mcp-server-auth | MCP 서버 인증 (서비스 토큰·JWT 전달·OAuth 2.1 리소스 서버) | [상세](guides/mcp/mcp-server-auth.md) |
+| mcp | mcp-server-test | MCP 서버 단위·연동 검증, Claude Code·Codex 등록, 결과서 | [상세](guides/mcp/mcp-server-test.md) |
 | tools | mermaid-guide | Mermaid 다이어그램 작성 가이드 | [상세](guides/tools/mermaid-guide.md) |
 | tools | plantuml-guide | PlantUML 다이어그램 작성 가이드 | [상세](guides/tools/plantuml-guide.md) |
 

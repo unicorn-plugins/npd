@@ -81,7 +81,8 @@ docker compose down
 
 ### 6. 다음 단계 안내
 
-`/npd:deploy` 로 배포를 시작할 수 있음을 안내.
+`/npd:deploy` 로 배포를 시작할 수 있음을 안내.  
+애플리케이션 API를 AI 에이전트용으로 노출하려면 `/npd:mcp`로 MCP 서버를 만들 수 있음을 함께 안내.
 
 ## 산출물
 

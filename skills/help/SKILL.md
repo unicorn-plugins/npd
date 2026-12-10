@@ -41,6 +41,7 @@ NPD 플러그인의 사용 가능한 명령어와 사용법을 즉시 출력함.
 | `/npd:deploy-compose` | 실습용 배포: VM 1대에 docker compose로 웹서버·전체 서비스 배포 (레지스트리·K8s 불필요) |
 | `/npd:cicd` | 자동 배포 단계 AI 협업 (DevOps 엔지니어) |
 | `/npd:cicd-compose` | 실습용 CI/CD: GitHub Actions로 빌드 검증(테스트 선택) 후 VM 1대 docker compose 자동 재배포 (SonarQube·Jenkins·ArgoCD 불필요) |
+| `/npd:mcp` | 애플리케이션 API를 MCP 서버로 노출: 설계·구현(Python SDK v2)·검증·Claude Code 등록 (develop 완료 후) |
 | `/npd:design-physical-architecture` | 물리 아키텍처 설계 |
 
 ### 권장 사용 순서
@@ -55,6 +56,7 @@ NPD 플러그인의 사용 가능한 명령어와 사용법을 즉시 출력함.
 5. /npd:deploy-compose → 실습용 VM 단일 배포 (deploy 대안)
 5. /npd:cicd       → 자동 배포
 5. /npd:cicd-compose → 실습용 VM 자동 배포 (deploy-compose 후, cicd 대안)
+(선택) /npd:mcp   → 앱 API를 MCP 서버로 노출 (develop 완료 후)
 ```
 
 ### 팁

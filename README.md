@@ -21,6 +21,7 @@ MVP 주제를 입력하면 도메인 전문가 에이전트를 자동 생성하�
 - 설계 단계: 아키텍처→논리설계→시퀀스→API→클래스/데이터→AI연동 설계 7개 산출물
 - 개발 단계: 공통모듈→DB→백엔드→프론트→AI기능→테스트 순 구현
 - 배포 단계: Docker 빌드→컨테이너 검증→K8s 배포→CI/CD 파이프라인 자동 구성
+- MCP 단계: 개발한 애플리케이션 API를 MCP 서버(Python SDK v2, MCP 2026-07-28)로 노출하고 Claude Code에 등록
 
 ---
 
@@ -73,6 +74,7 @@ claude plugin update npd@npd
 6. /npd:deploy-compose → 실습용 배포 단계 (VM 1대 docker compose, deploy 대안)
 7. /npd:cicd     → CI/CD 파이프라인 구축 단계 (DevOps 엔지니어)
 7. /npd:cicd-compose → 실습용 CI/CD 단계 (GitHub Actions → VM docker compose, deploy-compose 후 cicd 대안)
+(선택) /npd:mcp → 개발 완료 후 애플리케이션 API를 MCP 서버로 노출 (AI 엔지니어·QA)
 ```
 
 ### 명령어 목록
@@ -89,6 +91,7 @@ claude plugin update npd@npd
 | `/npd:deploy-compose` | 실습용 배포: VM 1대에 docker compose로 웹서버·전체 서비스 배포 (레지스트리·K8s 불필요) |
 | `/npd:cicd` | 자동 배포 단계 AI 협업 (DevOps 엔지니어) |
 | `/npd:cicd-compose` | 실습용 CI/CD: GitHub Actions로 빌드 검증(테스트 선택) 후 VM 1대 docker compose 자동 재배포 (SonarQube·Jenkins·ArgoCD 불필요) |
+| `/npd:mcp` | 애플리케이션 API를 MCP 서버로 노출: 설계·구현(Python SDK v2)·검증·Claude Code 등록 (develop 완료 후) |
 | `/npd:design-physical-architecture` | 물리 아키텍처 설계 |
 
 ### 시작 하기
@@ -126,10 +129,10 @@ cd {project directory}
 | `service-planner` | MEDIUM | 기획 | 사용자 경험 설계, 유저스토리 작성 |
 | `architect` | HIGH | 기획·설계 | 아키텍처 설계, 기술 실현 가능성 검토 |
 | `domain-expert` | HIGH | 기획 | 도메인 특화 지식 (plan의 MVP정의 시 동적 생성) |
-| `ai-engineer` | HIGH | 기획·설계·개발 | AI/ML 기회 발굴 및 구현 |
+| `ai-engineer` | HIGH | 기획·설계·개발·MCP | AI/ML 기회 발굴 및 구현, MCP 서버 설계·구현 |
 | `backend-developer` | MEDIUM | 개발 | Spring Boot 또는 Python(FastAPI) 백엔드 개발 |
 | `frontend-developer` | MEDIUM | 개발 | 프론트엔드 개발 |
-| `qa-engineer` | MEDIUM | 개발 | 테스트 및 버그 리포트 |
+| `qa-engineer` | MEDIUM | 개발·MCP | 테스트 및 버그 리포트, MCP 서버 검증 |
 | `devops-engineer` | MEDIUM | 배포 | Docker·K8s·CI/CD |
 
 ---
