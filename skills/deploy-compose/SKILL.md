@@ -209,7 +209,8 @@ Phase 5: 완료 보고
 
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/deploy-compose/compose-stack-setup.md` ← **필수 로드** (Step C)
 - **TASK**: VM에서 `docker compose config` → (JAVA: `docker compose run --rm jar-builder`) → `build` → `up -d`  
-  → 상태·내부 health·백엔드 로그 오류(`ERROR`·DDL 실패) 확인
+  → 상태·내부 health·백엔드 로그 오류(`ERROR`·DDL 실패) 확인  
+  → `test-data/load.py`가 있으면 테스트 데이터 적재 (C-4b, 비어 있는 DB에만)
 - **EXPECTED OUTCOME**: 상시 서비스 `Up`(healthcheck 보유 시 `healthy`), PYTHON 마이그레이션 `Exited (0)`,  
   외부 공개 포트는 게이트웨이만
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트

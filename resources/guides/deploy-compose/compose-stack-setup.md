@@ -105,7 +105,8 @@ deployment/compose/certbot/
 |------|------|
 | 프로젝트 이름 | 최상위 `name: {ROOT}` (소문자·숫자·`-`·`_`만, 대문자는 소문자로 변환) |
 | 백킹서비스 | 루트 compose 정의(이미지·`environment`·`healthcheck`) 사용, **`ports` 제거**, 데이터는 named volume |
-| 백킹 bind mount | 루트 기준 상대경로를 `../../`로 변경 (예: 초기화 SQL `../../docker/postgres/init/...`), 파일 단위 지정 |
+| 백킹 bind mount | 루트 기준 상대경로를 `../../`로 변경 (예: 초기화 스크립트 `../../docker/postgres/init/...`), 파일 단위 지정 |
+| DB 초기화 | 루트 compose와 같은 init 스크립트(DB·서비스 계정·권한) 마운트, 서비스 `DB_USERNAME`은 `{DB명}_user` |
 | 외부용 설정 | `localhost` 광고 리스너 등 외부 접속용 설정 제거 (예: Kafka `EXTERNAL` 리스너 → `PLAINTEXT://kafka:9092`만) |
 | 이미지 가용성 | `docker compose pull`로 확인, 배포 중단 이미지는 대체 (예: `minio/minio` → `bitnamilegacy/minio`) |
 | 백킹 healthcheck | 없으면 추가 (PostgreSQL `pg_isready`, Redis `redis-cli ping`, RabbitMQ `rabbitmq-diagnostics -q ping`) |
@@ -318,6 +319,7 @@ services:
       POSTGRES_DB: ${DB_NAME}
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ../../docker/postgres/init/01-init-databases.sh:/docker-entrypoint-initdb.d/01-init-databases.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
@@ -391,6 +393,20 @@ docker compose ps -a
 
 - 게이트웨이 외 서비스의 `PORTS`에 `0.0.0.0:` 매핑이 없어야 함
 - 실패 시 `docker compose logs --tail=100 {서비스명}`으로 원인 확인
+
+### C-4b. 테스트 데이터 적재 (첫 배포)
+
+`test-data/load.py`가 있으면 기동·healthy 확인 후 실행. 비어 있는 DB에만 적재하므로 재배포 때 데이터 유지  
+(`{NPD_PLUGIN_DIR}/resources/guides/develop/test-data-setup.md` 7).
+
+```bash
+cd ~/workspace/{ROOT}
+python3 test-data/load.py --if-empty --compose-file deployment/compose/docker-compose.yml
+```
+
+- 출력이 "적재 완료" 또는 "건너뜀(데이터 있음)"이면 정상
+- "조회 실패"면 테이블 미생성 상태: 백엔드·마이그레이션 로그 확인 후 재실행
+- 테스트 계정은 결과서에 `docs/develop/test-data.md` 1장 참조로 안내 (비밀번호를 결과서에 복사하지 않음)
 
 ### C-5. 내부 health 확인
 
@@ -510,6 +526,7 @@ curl -s -o /dev/null -w "%{http_code}\n" {PUBLIC_URL}/{prefix}/actuator/health  
 - 레지스트리 로그인·푸시, K8s 관련 절차는 수행하지 않음
 - `docker compose down -v`는 DB 데이터를 삭제하므로 사용자 확인 없이 실행 금지
 - 같은 VM에서 개발용 백킹서비스(루트 compose)가 실행 중이면 컨테이너·volume 이름이 달라 데이터가 공유되지 않음
-- DB 초기화 SQL(`docker-entrypoint-initdb.d`)은 volume이 비어 있을 때만 실행되므로, 추가 시 기존 DB에는 `psql`로 직접 적용
+- DB 초기화 스크립트(`docker-entrypoint-initdb.d`)는 volume이 비어 있을 때만 실행되므로, 추가 시 기존 DB에는 `psql`로 직접 적용
+- 테스트 데이터를 배포 DB에 다시 덮어쓰기(`--if-empty` 없이 실행)는 사용자 확인 후에만 수행
 - 스키마 미생성처럼 애플리케이션 결함으로 보이는 문제는 배포 구성으로 우회하되 결과서에 기록하고 develop 단계 보완 요청
 - 설정·SQL 파일은 로컬에서 수정·커밋 후 VM `git pull`로 반영 (VM 직접 수정 금지)

@@ -19,10 +19,11 @@
 | 산출물 | 파일 경로 |
 |--------|----------|
 | API 테스트 결과 | `docs/develop/api-test-result.md` |
-| 샘플 데이터 | `{service}/src/test/resources/data/` |
+| 요청 fixture | `{service}/src/test/resources/data/` |
+| 보강된 테스트 데이터 (필요 시) | `test-data/seed/`, `docs/develop/test-data.md` |
 
 <!-- IF BACKEND_STACK == PYTHON -->
-> Python 백엔드는 구현 코드 위치 `{service-name}/app/`, 샘플 데이터 위치 `{service}/tests/data/` 사용.  
+> Python 백엔드는 구현 코드 위치 `{service-name}/app/`, 요청 fixture 위치 `{service}/tests/data/` 사용.  
 > 이 문서의 `{service}/src/test/resources/data/` 경로는 모두 `{service}/tests/data/`로 대체.
 <!-- ENDIF -->
 
@@ -63,28 +64,23 @@ curl -s http://localhost:{port}/openapi.json | jq -r '.paths | to_entries[] | .k
 ```
 'API 테스트 결과'파일에 저장
 
-### 샘플 데이터 작성
+### 테스트 데이터 적재·요청 fixture 작성
 
-**DB인증정보** 취득: 백킹서비스 설치결과서(backing-service-result.md)에서 각 DB 접근 정보 구함  
+**테스트 데이터**: Phase 2 / Step 4(`test-data-setup.md`)에서 만든 공용 데이터를 사용. 별도 seed.sql 작성 금지
 
 **절차:**
-1. 위 API 목록에서 탐색된 **Controller/Router 클래스**를 읽어 각 API의 요청 데이터 구조를 분석하고, 참조하는 DTO 클래스를 추적하여 테스트에 필요한 데이터를 식별한다
-<!-- IF BACKEND_STACK == JAVA -->
-2. 컬럼명/테이블명은 **JPA가 생성한 실제 스키마**를 확인한다. 
-<!-- ELIF BACKEND_STACK == PYTHON -->
-2. 컬럼명/테이블명은 **Alembic 마이그레이션으로 생성된 실제 스키마**(`alembic/versions/`, DB 조회)를 확인
-<!-- ENDIF -->
-3. 서비스별 SQL seed 스크립트를 작성한다:
-   - `{service}/src/test/resources/data/seed.sql` — 기본 테스트 데이터
-   - 테이블 TRUNCATE → INSERT 순서로 작성 (멱등성 보장)
-4. API 요청에 사용할 JSON fixture를 작성한다:
+1. 백킹서비스·백엔드 기동 후 `python3 test-data/load.py`로 초기화·적재 (테스트 재실행 전에도 동일)
+2. 테스트 계정·공유 ID·건수는 `docs/develop/test-data.md`에서 확인
+3. 위 API 목록에서 탐색된 **Controller/Router 클래스**를 읽어 각 API의 요청 데이터 구조를 분석하고,  
+   참조하는 DTO 클래스를 추적하여 요청 fixture를 작성:
    - `{service}/src/test/resources/data/request/{endpoint-name}.json`
-5. 인증 토큰 생성을 위한 테스트용 사용자 데이터를 포함한다
+   - 요청에 쓰는 ID·계정은 `docs/develop/test-data.md`의 값 사용
+4. 테스트에 필요한 데이터가 시드에 없으면 `test-data/seed/`에 추가하고 명세를 갱신한 뒤 1부터 다시 수행  
+   (테이블·컬럼명은 실제 스키마 기준, `test-data-setup.md` 5 참조)
 
-**샘플 데이터 구조:**
+**요청 fixture 구조:**
 ```
 {service}/src/test/resources/data/
-├── seed.sql                          # DB 초기 데이터
 ├── request/
 │   ├── create-{resource}.json        # POST 요청 바디
 │   └── update-{resource}.json        # PUT 요청 바디
@@ -152,7 +148,7 @@ public class TestAuthController {
     @PostMapping("/login")
     public ResponseEntity<Map<String, String>> testLogin(@RequestBody Map<String, String> request) {
         String userId = request.get("userId");
-        // seed.sql에 등록된 테스트 사용자로 JWT 토큰 발급
+        // test-data 시드로 적재된 테스트 사용자로 JWT 토큰 발급
         String token = tokenProvider.createToken(userId);
         return ResponseEntity.ok(Map.of("accessToken", token));
     }
@@ -168,7 +164,7 @@ public class TestAuthController {
 - 경로·응답 형식은 Java와 동일: `POST /api/test/login` → `{"accessToken": "..."}`
 - 운영 설정에서는 라우트 미등록, 프로덕션에 노출되지 않음
 <!-- ENDIF -->
-- seed.sql에 테스트용 사용자 데이터가 미리 등록되어 있어야 함
+- 테스트 사용자는 `test-data/` 시드로 미리 적재 (`docs/develop/test-data.md` 1장)
 
 **3단계: 토큰 획득 및 사용**
 
@@ -267,11 +263,11 @@ curl -X POST http://localhost:{port}/api/v1/{resource} \
 - [ ] Controller 레이어의 모든 API 엔드포인트가 테스트 목록에 포함됨 (누락 없음)
 - [ ] 각 API의 정상 케이스(2xx) 응답이 확인됨
 - [ ] 인증 필요 API에 대해 토큰 포함 호출이 수행됨
-- [ ] seed.sql이 멱등하게 작성됨 (TRUNCATE → INSERT 순서)
+- [ ] 테스트 시작 전 `python3 test-data/load.py`로 초기화·적재됨 (서비스별 별도 seed 없음)
 - [ ] JSON fixture 파일이 API 설계서의 요청 스키마와 일치함
 - [ ] 전체 API 테스트 PASS율 100%
 - [ ] `docs/develop/api-test-result.md`가 위 템플릿 형식으로 작성됨
-- [ ] 샘플 데이터가 `{service}/src/test/resources/data/` 하위에 정리됨
+- [ ] 요청 fixture가 `{service}/src/test/resources/data/` 하위에 정리됨
 
 ---
 
@@ -287,10 +283,11 @@ curl -X POST http://localhost:{port}/api/v1/{resource} \
 <!-- ENDIF -->
 - **테스트 실패 시 우회 금지**: API 응답이 기대와 다를 경우 테스트 기대값을 변경하지 말고 구현 코드를 수정한다
 <!-- IF BACKEND_STACK == JAVA -->
-- **JPA 스키마 확인 필수**: seed.sql 작성 시 엔티티 클래스의 `@Column`, `@Table` 어노테이션이 아닌 JPA가 실제 생성한 테이블/컬럼명을 확인한다 (네이밍 전략에 따라 camelCase → snake_case 변환될 수 있음)
+- **JPA 스키마 확인 필수**: 시드 보강 시 엔티티 클래스의 `@Column`, `@Table` 어노테이션이 아닌  
+  JPA가 실제 생성한 테이블/컬럼명을 확인한다 (네이밍 전략에 따라 camelCase → snake_case 변환될 수 있음)
 - **OAuth2 프로젝트의 토큰 획득**: 테스트 전용 엔드포인트(`@Profile("dev")`)를 통해 토큰을 획득한다. 외부 Provider 리디렉트는 AI 에이전트가 수행할 수 없다
 <!-- ELIF BACKEND_STACK == PYTHON -->
-- **스키마 확인 필수**: seed.sql 작성 시 `orm_models.py` 매핑이 아닌 Alembic 마이그레이션 적용 후 실제 테이블/컬럼명 확인
+- **스키마 확인 필수**: 시드 보강 시 `orm_models.py` 매핑이 아닌 Alembic 마이그레이션 적용 후 실제 테이블/컬럼명 확인
 - **OAuth2 프로젝트의 토큰 획득**: 개발 환경 전용 테스트 로그인 라우트로 토큰 획득.  
   외부 Provider 리디렉트는 AI 에이전트가 수행 불가
 <!-- ENDIF -->

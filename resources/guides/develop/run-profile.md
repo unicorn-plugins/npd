@@ -85,7 +85,7 @@
           <entry key="DB_HOST" value="{db-host}" />
           <entry key="DB_PORT" value="{db-port}" />
           <entry key="DB_NAME" value="{db-name}" />
-          <entry key="DB_USERNAME" value="{db-user}" />
+          <entry key="DB_USERNAME" value="{db-name}_user" />
           <entry key="DB_PASSWORD" value="{db-password}" />
 
           <!-- JPA -->

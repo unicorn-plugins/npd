@@ -127,7 +127,7 @@ python3 {NPD_PLUGIN_DIR}/resources/tools/customs/general/run-backend.py --stop {
       <env name="DB_HOST" value="{db-host}" />
       <env name="DB_PORT" value="{db-port}" />
       <env name="DB_NAME" value="{db-name}" />
-      <env name="DB_USERNAME" value="{db-user}" />
+      <env name="DB_USERNAME" value="{db-name}_user" />
       <env name="DB_PASSWORD" value="{db-password}" />
 
       <!-- Redis (캐시 사용 서비스) -->

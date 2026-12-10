@@ -11,7 +11,7 @@ VM에서 애플리케이션이 의존하는 백킹서비스(DB, Redis, MQ)를 do
 |--------|----------|----------|
 | Docker Compose 파일 | `./docker-compose.yml` | VM에서 백킹서비스 기동 |
 | 환경변수 템플릿 | `./.env.example` | `.env` 생성 원본 |
-| DB 초기화 스크립트 | `docker/{db-product}/init/*` | 서비스별 DB 자동 생성 (PostgreSQL: `.sql`, MongoDB: `.js`) |
+| DB 초기화 스크립트 | `docker/{db-product}/init/*` | 서비스별 DB·계정·권한 자동 생성 (RDB: `.sh`, MongoDB: `.js`) |
 | 개발 환경 백킹서비스 결과서 | `docs/develop/backing-service-result.md` | 연결 정보 참조 |
 
 ## 출력 (이 단계 산출물)
@@ -164,7 +164,7 @@ docker network ls | grep default
 ```
 docker compose exec postgres psql -U ${DB_USER} -l
 ```
-init 스크립트로 생성된 서비스별 database가 목록에 존재하는지 확인한다.
+init 스크립트로 생성된 서비스별 database가 목록에 있고 소유자(Owner)가 `{DB명}_user`인지 확인한다.
 
 > **대안 DB 사용 시**: MySQL/MariaDB/MongoDB의 database 확인 명령은 해당 카테고리 가이드 참조.
 > - RDB: `{NPD_PLUGIN_DIR}/resources/guides/deploy/backing-service/backing-rdb-container.md`

@@ -28,7 +28,9 @@
 3. 프론트엔드 개발 서버 기동: `python3 tools/run-frontend.py start --background --force`
    (tools/ 미존재 시: `{NPD_PLUGIN_DIR}/resources/tools/customs/general/run-frontend.py` 사용)
 4. AI 서비스 기동 (해당 시): `docker compose --profile ai up -d`
-5. `.env`에서 `FRONTEND_PORT` 값을 읽어 Playwright MCP로 브라우저 열기:
+5. 테스트 데이터 초기화·적재: `python3 test-data/load.py`  
+   사용자에게 `docs/develop/test-data.md` 1장의 테스트 계정 안내
+6. `.env`에서 `FRONTEND_PORT` 값을 읽어 Playwright MCP로 브라우저 열기:
    `browser_navigate("http://localhost:{FRONTEND_PORT}")`
 
 ## 1-3b. TC 목록 제시 + 사용자 테스트 (대화형)

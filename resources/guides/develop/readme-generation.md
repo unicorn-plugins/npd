@@ -67,6 +67,9 @@
 프론트엔드 프로젝트에서:
 - 프론트엔드 기동 명령 (`tools/run-frontend.py` 사용)
 
+`docs/develop/test-data.md`에서:
+- 테스트 데이터 적재 명령, 테스트 계정 표 (로컬 전용 표시)
+
 #### 4. API 엔드포인트 요약
 
 `docs/design/api/*.yaml`에서:
@@ -151,7 +154,10 @@ python3 tools/run-backend.py --config-dir . --delay 5
 # 3. AI 서비스 기동 (해당 시)
 docker compose --profile ai up -d
 
-# 4. 프론트엔드 기동
+# 4. 테스트 데이터 초기화·적재 (로컬 전용, 다시 실행하면 초기 상태로 복원)
+python3 test-data/load.py
+
+# 5. 프론트엔드 기동
 python3 tools/run-frontend.py start --background   # 백그라운드 시작
 python3 tools/run-frontend.py status                # 상태 확인
 ```
@@ -168,6 +174,12 @@ python3 tools/run-backend.py --stop
 # 백킹서비스 + AI 서비스 중지
 docker compose down
 ```
+
+#### 테스트 계정 (로컬 전용)
+
+| 아이디 | 비밀번호 | 역할 | 용도 |
+|--------|----------|------|------|
+| {docs/develop/test-data.md 1장의 계정} | {로컬 전용 값} | {역할} | {용도} |
 
 ## 테스트 결과
 <!-- 이 섹션은 docs/develop/test/final-report.md가 존재할 때만 포함한다. 미존재 시 섹션 전체를 제외한다. -->

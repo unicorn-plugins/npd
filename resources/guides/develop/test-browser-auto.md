@@ -56,6 +56,7 @@ Step 1-2는 실행 시간이 길어 세션 중단이 발생할 수 있음. 오�
      - 프론트엔드: `python3 tools/run-frontend.py start --background --force`
        (tools/ 미존재 시: `{NPD_PLUGIN_DIR}/resources/tools/customs/general/run-frontend.py` 사용)
      - AI 서비스 (해당 시): `docker compose --profile ai up -d`
+     - 테스트 데이터 초기화·적재: `python3 test-data/load.py` (재테스트 iteration마다 동일하게 수행)
   3. Playwright MCP로 각 페이지의 UI 구조 탐색 (selector 확인용, 페이지 수만큼만)
   4. dev-plan.md의 TC 시나리오 + GAP 시나리오를 `e2e/tests/scenarios.spec.ts`로 작성
   5. `cd e2e && npx playwright test` 실행

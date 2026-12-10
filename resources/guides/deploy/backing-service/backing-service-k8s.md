@@ -285,30 +285,41 @@ primary:
       memory: "1Gi"
       cpu: "0.5"
 
-  # 다중 DB/스키마 초기화 (필요 시 주석 해제)
-  # global.postgresql.auth.database는 1개 DB만 생성한다.
-  # 여러 DB나 커스텀 스키마가 필요하면 initdb 스크립트로 생성한다.
-  # 테이블은 애플리케이션이 생성함(JAVA: JPA DDL_AUTO, PYTHON: Alembic 마이그레이션 Job). 스키마는 생성되지 않음.
+  # 서비스별 DB·계정·권한 초기화 (로컬 docker/postgres/init/01-init-databases.sh와 같은 결과)
+  # global.postgresql.auth.database는 1개 DB만 생성하므로 서비스별 DB는 initdb 스크립트로 생성한다.
+  # 테이블은 애플리케이션이 서비스 계정으로 생성(JAVA: JPA DDL_AUTO, PYTHON: Alembic 마이그레이션 Job).
+  # 서비스 계정 비밀번호: 차트 Secret의 사용자 비밀번호(= 서비스 Secret의 DB_PASSWORD)
+  extraEnvVars:
+    - name: APP_DB_PASSWORD
+      valueFrom:
+        secretKeyRef:
+          name: "{릴리즈명}-postgresql"   # 예: postgres-postgresql
+          key: password
   initdb:
     scripts:
       init-databases.sh: |
         #!/bin/bash
-        set -e
-        # docs/develop/backing-service-container-result.md의 DB/스키마 목록 참조
-        # 예: DB별로 CREATE DATABASE + CREATE SCHEMA 수행
-        # DATABASES="recommendation payment"
-        # SCHEMAS="lunchpick_member:member lunchpick_recommendation:recommendation lunchpick_payment:payment"
-        for db in ${DATABASES:-}; do
-          echo "Creating database: $db"
-          psql -v ON_ERROR_STOP=1 -U postgres -c "SELECT 1 FROM pg_database WHERE datname='$db'" | grep -q 1 || \
-            psql -v ON_ERROR_STOP=1 -U postgres -c "CREATE DATABASE $db OWNER ${POSTGRES_USER:-lunchpick};"
+        set -eo pipefail
+        # docs/develop/backing-service-result.md의 서비스별 DB 목록 (서비스 계정 = {DB명}_user)
+        DATABASES="order inventory user"
+        # 커스텀 스키마가 필요하면 "스키마:DB" 형식으로 지정 (없으면 빈 값)
+        SCHEMAS=""
+        for db in $DATABASES; do
+          echo "Creating database/account: $db / ${db}_user"
+          psql -v ON_ERROR_STOP=1 -U postgres -d postgres \
+               -v db="$db" -v role="${db}_user" -v pw="$APP_DB_PASSWORD" <<'SQL'
+        SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'role', :'pw')
+          WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'role') \gexec
+        SELECT format('CREATE DATABASE %I OWNER %I', :'db', :'role')
+          WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'db') \gexec
+        REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
+        SQL
         done
-        for entry in ${SCHEMAS:-}; do
-          schema="${entry%%:*}"
-          db="${entry##*:}"
+        for entry in $SCHEMAS; do
+          schema="${entry%%:*}"; db="${entry##*:}"
           echo "Creating schema: $schema in database: $db"
-          psql -v ON_ERROR_STOP=1 -U postgres -d "$db" -c "CREATE SCHEMA IF NOT EXISTS $schema;"
-          psql -v ON_ERROR_STOP=1 -U postgres -d "$db" -c "GRANT ALL ON SCHEMA $schema TO ${POSTGRES_USER:-lunchpick};"
+          echo 'CREATE SCHEMA IF NOT EXISTS :"schema" AUTHORIZATION :"role";' \
+            | psql -v ON_ERROR_STOP=1 -U postgres -d "$db" -v schema="$schema" -v role="${db}_user"
         done
 
 # 네트워크 설정
@@ -729,8 +740,10 @@ spec:
 
 > **다중 DB/스키마 초기화**: Helm의 `initdb.scripts`와 달리, raw 매니페스트에서는 Pod 기동 후 수동으로 생성한다.
 > ```bash
-> kubectl exec -it sts/postgres-0 -- psql -U postgres -c "CREATE DATABASE {DB명} OWNER {User};"
-> kubectl exec -it sts/postgres-0 -- psql -U postgres -d {DB명} -c "CREATE SCHEMA IF NOT EXISTS {스키마명};"
+> kubectl exec -it sts/postgres-0 -- psql -U postgres -c "CREATE ROLE {DB명}_user LOGIN PASSWORD '{Password}';"
+> kubectl exec -it sts/postgres-0 -- psql -U postgres -c "CREATE DATABASE {DB명} OWNER {DB명}_user;"
+> kubectl exec -it sts/postgres-0 -- psql -U postgres -d {DB명} \
+>   -c "CREATE SCHEMA IF NOT EXISTS {스키마명} AUTHORIZATION {DB명}_user;"
 > ```
 
 설치:

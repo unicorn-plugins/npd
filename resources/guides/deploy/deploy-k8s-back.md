@@ -324,6 +324,19 @@ spec:
     ```
   - Job은 완료 10분 후 자동 삭제되므로 완료 결과는 `kubectl wait` 직후 기록
 <!-- ENDIF -->
+- 테스트 데이터 적재 (`test-data/seed/`가 있을 때만)
+  - 모든 DB 사용 서비스의 Deployment Ready 후 실행 (테이블 생성 완료 필요)
+  - 적재 Job 매니페스트·명령: `{NPD_PLUGIN_DIR}/resources/guides/develop/test-data-setup.md` 8 그대로 사용
+  - 비어 있는 DB에만 적재하므로 재배포 때도 같은 명령 실행 (데이터가 있으면 "건너뜀")
+  ```
+  kubectl rollout status deploy/{서비스명} -n {네임스페이스} --timeout=300s   # DB 사용 서비스마다
+  kubectl create configmap test-data-seed -n {네임스페이스} --from-file=test-data/seed/ \
+    --dry-run=client -o yaml | kubectl apply -f -
+  kubectl delete job test-data-seed -n {네임스페이스} --ignore-not-found
+  kubectl apply -f deployment/k8s/test-data/job-seed.yaml -n {네임스페이스}
+  kubectl wait --for=condition=complete job/test-data-seed -n {네임스페이스} --timeout=300s
+  kubectl logs job/test-data-seed -n {네임스페이스}
+  ```
 - 객체 생성 확인 실행
 
 ### Nginx Web Server Proxy 설정
@@ -438,6 +451,7 @@ Web Server VM에 SSH 접속하여 아래 절차를 수행한다:
 - [ ] Job에 `restartPolicy: Never`, `backoffLimit: 2`, `ttlSecondsAfterFinished: 600`을 지정했는가?
 - [ ] `kubectl wait --for=condition=complete`로 Job 완료를 확인한 뒤 Deployment를 적용했는가?
 <!-- ENDIF -->
+- [ ] `test-data/seed/`가 있으면 적재 Job이 Complete이고 로그가 "적재 완료" 또는 "건너뜀(데이터 있음)"인가?
 - [ ] 보안이 필요한 환경변수는 Secret 매니페스트로 지정했는가?
 - [ ] REDIS_DATABASE는 각 서비스마다 다르게 지정했는가?
 - [ ] ConfigMap과 Secret은 'env'대신에 'envFrom'을 사용하였는가?

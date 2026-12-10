@@ -394,6 +394,12 @@ echo "== 이미지 빌드 + 재기동 (healthy 대기 최대 ${WAIT_TIMEOUT}초)
 docker compose up -d --build --remove-orphans --wait --wait-timeout "$WAIT_TIMEOUT" || fail
 
 docker compose ps --format '{{.Service}} {{.Status}}'
+# 테스트 데이터: 비어 있는 DB에만 적재 (재배포 때 기존 데이터 유지, test-data-setup.md 7)
+if [ -f ../../test-data/load.py ]; then
+  echo "== 테스트 데이터 적재 (비어 있는 DB만)"
+  python3 ../../test-data/load.py --if-empty --compose-file docker-compose.yml \
+    || { echo "!! 테스트 데이터 적재 실패"; exit 1; }
+fi
 echo "== 사용하지 않는 이미지 정리 (볼륨은 유지)"
 docker image prune -f >/dev/null
 echo "== 배포 완료: $(git rev-parse --short HEAD)"
@@ -534,6 +540,7 @@ verify(빌드 검증{, 테스트}) → deploy(SSH → git fetch·ff-only → dep
 - [ ] VM 소스 반영이 `merge --ff-only` + HEAD = `github.sha` 확인
 - [ ] 토큰이 표준입력으로만 전달되고 VM `.git/config`에 미기록
 - [ ] `deploy.sh`가 `--wait` 실패 시 로그 출력 후 종료 코드 1
+- [ ] `test-data/load.py`가 있으면 `deploy.sh`가 기동 후 `--if-empty`로 적재 (재배포 시 "건너뜀")
 - [ ] `.gitattributes`에 `*.sh text eol=lf` 존재
 - [ ] 스모크 테스트가 `/`·`/runtime-env.js`·서비스 prefix 확인
 

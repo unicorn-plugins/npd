@@ -15,7 +15,7 @@
 |--------|----------|----------|
 | 테스트 시나리오 | `docs/develop/dev-plan.md` 섹션 9 | TC별 test() 블록 생성 |
 | API 테스트 결과 | `docs/develop/api-test-result.md` | API 정상 동작 확인 전제 |
-| 샘플 데이터 | `{service}/src/test/resources/data/` | API 테스트에서 생성된 데이터 재활용 |
+| 테스트 데이터 | `docs/develop/test-data.md`, `test-data/load.py` | 테스트 계정·ID 사용, 실행 전 초기화·적재 |
 | 서비스 실행기 | `{NPD_PLUGIN_DIR}/resources/tools/customs/general/run-backend.py` | 백엔드 서비스 실행 |
 
 ## 사전 조건
@@ -151,8 +151,9 @@ FAIL TC의 영향 페이지만 반복:
 test.beforeAll(async ({ browser }) => {
   const page = await browser.newPage();
   await page.goto('/login');
-  await page.fill('#email', 'test@example.com');
-  await page.fill('#password', 'testpassword');
+  // 계정은 docs/develop/test-data.md 1장의 테스트 계정 사용
+  await page.fill('#email', '{테스트 계정 아이디}');
+  await page.fill('#password', '{테스트 계정 비밀번호}');
   await page.click('button[type="submit"]');
   await page.waitForURL('**/dashboard');
   // 인증 토큰이 localStorage/cookie에 저장됨

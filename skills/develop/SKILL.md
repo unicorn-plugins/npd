@@ -153,7 +153,7 @@ Phase 0: 사전 설정·진행 모드 선택 (개발 범위 + 크리덴셜 + 테
    ↓
 Phase 1: 환경 구성 (AI 개발 키트 + 백엔드/백킹/FE/AI/실행 프로파일)
    ↓
-Phase 2: API 계약 기반 병렬 개발 (BE API + FE Mock + AI)
+Phase 2: API 계약 기반 병렬 개발 (BE API + FE Mock + AI) + 테스트 데이터 구성
    ↓
 Phase 3: 통합 연동 (FE 실제 API + BE↔AI + API 테스트 + 프로토타입 커버리지 검증)
    ↓
@@ -361,12 +361,28 @@ Step 1은 두 단계로 구성된다:
 
 > **Phase 2 / Step 1 ~ Step 3은 병렬 실행**: 백엔드는 실제 API 구현, 프론트엔드는 Prism Mock으로 독립 개발, AI는 별도 서비스로 독립 개발
 
+#### Step 4. 테스트 데이터 구성 → Agent: backend-developer (+ ai-engineer: RAG 사용 시)
+
+> **선행 조건**: Phase 2 / Step 1 완료 (테이블 생성 가능), RAG 사용 시 Phase 2 / Step 3 완료
+
+- **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/test-data-setup.md` ← **필수 로드**
+- **TASK**: Phase 3 이후 연동·테스트·데모가 공통으로 쓰는 테스트 데이터 작성
+  - 테스트 시나리오(`dev-plan.md` 9장)·프로토타입 화면·상태값·역할 기준으로 데이터 범위 결정
+  - 서비스 간 공유 ID 고정, 목록 3페이지 이상·빈 상태·경계값 포함, 역할별 테스트 계정 생성
+  - 멱등 시드(`-- db:`·`-- check-table:` 헤더) + 적재·초기화 스크립트 작성 후 2회 연속 적재로 검증  
+    (같은 시드를 배포 때 비어 있는 DB에만 자동 적재: VM `load.py --if-empty`, K8s 적재 Job)
+- **EXPECTED OUTCOME**: `docs/develop/test-data.md`(계정·공유 ID·데이터 구성), `test-data/seed/*.sql`,  
+  `test-data/load.py`, `test-data/rag/`(RAG 사용 시)
+- **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
+
 ---
 
 ### Phase 3: 통합 연동
 
 #### Step 1. 프론트엔드 실제 API 연동 → Agent: frontend-developer
 
+- **PREV_ACTION (테스트 데이터 적재)**: 백킹·백엔드 기동 후 `python3 test-data/load.py` 실행  
+  (Phase 2 / Step 4 산출물, 연동 화면을 빈 데이터가 아닌 시드 데이터로 확인)
 - **PREV_ACTION (프로토타입 사전 점검)**: Phase 3 진입 전에 반드시 수행
   - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/develop/prototype-coverage.md` ← **필수 로드** (사전 점검 모드)
   - 프로토타입 HTML 전수에서 출발하여 개발 화면(라우트)과 매핑 → 누락 화면 식별 → 화면별 UI 비교  
@@ -398,7 +414,8 @@ Step 1은 두 단계로 구성된다:
 > 새로 설정된 항목은 해당 서비스의 실호출 통합 테스트를 수행한 뒤 상태를 `설정`으로 갱신  
 > (`phase0-presetup.md` Step 4 미설정 항목 처리 원칙)
 
-> **Phase 3 / Step 1, Step 2는 병렬 실행 가능** (단, Step 1은 Phase 2 / Step 1 완료 필요, Step 2는 Phase 2 / Step 1 + Step 3 완료 필요)
+> **Phase 3 / Step 1, Step 2는 병렬 실행 가능**  
+> (단, Step 1은 Phase 2 / Step 1·Step 4 완료 필요, Step 2는 Phase 2 / Step 1 + Step 3 완료 필요)
 
 #### Step 3. API 테스트 → Agent: qa-engineer
 
@@ -406,13 +423,14 @@ Step 1은 두 단계로 구성된다:
 - **TASK**: 가이드에 따라 백엔드·AI 서비스의 전체 API를 curl로 호출하여 정상 동작을 검증
   1. 빌드 사전 확인 (JAVA: `./gradlew clean build` 성공, PYTHON: 서비스별 `.venv` 의존성 설치 + `pytest` 통과)
   2. Controller(PYTHON: presentation 라우터 또는 `/openapi.json`)에서 API 목록 정리
-  3. 샘플 데이터 작성 (seed.sql, JSON fixture)
-  4. 백킹서비스 + 백엔드 서비스 기동
+  3. 백킹서비스 + 백엔드 서비스 기동
+  4. 테스트 데이터 초기화·적재(`python3 test-data/load.py`) + API 요청 JSON fixture 작성  
+     (부족한 데이터는 `test-data/` 시드에 추가하고 `docs/develop/test-data.md` 갱신, 별도 seed 작성 금지)
   5. 각 API를 curl로 호출하여 응답 확인
   6. 실패 시 원인 분석 → 코드 수정 → 재테스트
 - **EXPECTED OUTCOME**:
   - `docs/develop/api-test-result.md` (API 테스트 결과)
-  - `{service}/src/test/resources/data/` (JAVA) 또는 `{service}/tests/data/` (PYTHON) (SQL seed, JSON fixture)
+  - `{service}/src/test/resources/data/` (JAVA) 또는 `{service}/tests/data/` (PYTHON) (JSON fixture)
 - **선행 조건**: Phase 3 / Step 1, Step 2 완료 필수
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
@@ -540,6 +558,7 @@ Phase 0 / Step 5에서 사전 수집된 테스트 모드를 적용한다.
 - [ ] Phase 1 / Step 1: AI 개발 키트 생성 완료 (`docs/develop/dev-plan.md` 확장 + `test/design-contract/*.spec.ts` 참고 자료)
 - [ ] Phase 1 / Step 2~6: 백엔드 환경·백킹서비스·프론트엔드·AI 서비스·실행 프로파일 완료
 - [ ] Phase 2 / Step 1~3: 백엔드 API·프론트엔드 Mock·AI 서비스 구현 완료 (해당 시)
+- [ ] Phase 2 / Step 4: 테스트 데이터 명세·시드·적재 스크립트 완료, 2회 연속 적재 성공
 - [ ] Phase 3 / Step 1~3: 프론트 실제 API 연동·BE↔AI 연동·API 테스트 전체 PASS
 - [ ] Phase 3 / Step 1 PREV_ACTION: 프로토타입 사전 점검 화면 커버리지 100% (`prototype-precheck.md`)
 - [ ] Phase 3 / Step 4: 프로토타입 화면·기능 커버리지 100% + 연결성 FAIL 0건  

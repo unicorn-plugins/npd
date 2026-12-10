@@ -78,7 +78,8 @@ Step 1에서 확인한 DB/MQ 종류가 기본 제품(PostgreSQL, RabbitMQ/Kafka)
 > **NoSQL 추가 시**: MongoDB를 함께 사용하는 경우,
 > `{NPD_PLUGIN_DIR}/resources/guides/develop/backing-nosql-setup.md`를 참조하여 mongo 서비스를 추가한다.
 
-> **DB 구성 원칙**: PostgreSQL 단일 인스턴스에 서비스별 database를 분리한다. 초기화 스크립트(`docker/postgres/init/`)로 서비스별 database를 자동 생성한다.
+> **DB 구성 원칙**: PostgreSQL 단일 인스턴스에 서비스별 database를 분리한다.  
+> 초기화 스크립트(`docker/postgres/init/`)로 서비스별 database·계정·권한을 자동 생성한다.
 
 ```yaml
 services:
@@ -230,26 +231,41 @@ PostgreSQL 단일 인스턴스에 서비스별 database를 분리하는 경우,
 > `POSTGRES_DB`를 생략하면 `POSTGRES_USER` 값과 동일한 이름의 기본 DB가 생성된다.
 > 서비스별 database는 아래 init 스크립트로 생성한다.
 
-`docker/postgres/init/01-create-databases.sql` 예시:
+`docker/postgres/init/01-init-databases.sh` (DB·계정·권한, 로컬·VM 배포 공용):
 
-```sql
--- 서비스별 database 생성 (설계서 기반으로 작성)
--- database명은 서비스명과 동일 (_db 접미사 없음)
-CREATE DATABASE order;
-CREATE DATABASE inventory;
-CREATE DATABASE "user";  -- 예약어인 경우 큰따옴표 사용
-
--- DB_USER는 AGENTS.md의 ROOT 값 사용
-GRANT ALL PRIVILEGES ON DATABASE order TO {ROOT};
-GRANT ALL PRIVILEGES ON DATABASE inventory TO {ROOT};
-GRANT ALL PRIVILEGES ON DATABASE "user" TO {ROOT};
+```bash
+#!/bin/bash
+# 서비스별 DB·계정·권한 생성 (DB 볼륨이 비어 있을 때 1회 실행)
+set -eo pipefail
+SERVICE_DBS="order inventory user"                       # 설계서 기반 서비스별 DB명
+APP_DB_PASSWORD="${APP_DB_PASSWORD:-$POSTGRES_PASSWORD}"  # 서비스 계정 비밀번호
+for db in $SERVICE_DBS; do
+  psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres \
+       -v db="$db" -v role="${db}_user" -v pw="$APP_DB_PASSWORD" <<'SQL'
+CREATE ROLE :"role" LOGIN PASSWORD :'pw';
+CREATE DATABASE :"db" OWNER :"role";
+REVOKE ALL ON DATABASE :"db" FROM PUBLIC;
+SQL
+done
 ```
 
-> **네이밍 규칙**: database명은 서비스명과 동일하게 사용하며 `_db` 접미사를 붙이지 않는다.
-> DB_USER는 AGENTS.md의 `{ROOT}` 값, DB_PASSWORD는 `P@ssw0rd$`를 사용한다.
-> 테이블은 생성하지 않는다. JPA `ddl-auto=update` 또는 Flyway/Liquibase로 자동 생성된다.
+| 대상 | 생성 결과 | 용도 |
+|------|----------|------|
+| 관리자 계정 | `DB_USER` (= `POSTGRES_USER`, AGENTS.md `{ROOT}`) | init·테스트 데이터 적재 |
+| 서비스 계정 | `{DB명}_user` (비밀번호 = `DB_PASSWORD`) | 서비스 접속, 자기 DB 소유 → 테이블 생성 가능 |
+| 서비스 DB | `{DB명}` (소유자 = 서비스 계정) | 다른 서비스 계정은 접속 불가 (`REVOKE ... FROM PUBLIC`) |
 
-> **MySQL/MariaDB init 스크립트**: `docker/{product}/init/01-create-databases.sql`
+> **네이밍 규칙**: database명은 서비스명과 동일하게 사용하며 `_db` 접미사를 붙이지 않는다.  
+> 서비스 실행 프로파일의 `DB_USERNAME`은 `{DB명}_user`, `DB_PASSWORD`는 `DB_PASSWORD` 값을 사용한다.  
+> psql 변수(`:"db"`)가 식별자를 따옴표로 감싸므로 예약어 DB명(`user`)도 그대로 사용 가능하다.  
+> 테이블·인덱스는 생성하지 않는다. JPA `ddl-auto=update` 또는 Alembic 마이그레이션이 서비스 계정으로 생성한다.  
+> 테스트 데이터는 init에 넣지 않는다 (테이블 생성 전 실행됨). `test-data-setup.md`의 적재 스크립트를 사용한다.  
+> init 스크립트는 DB 볼륨이 비어 있을 때만 실행된다. 기존 볼륨에 반영하려면 같은 SQL을 `psql`로 직접 실행한다.  
+> init `.sh`는 실행 권한을 부여해 커밋 (`git update-index --chmod=+x docker/{product}/init/01-init-databases.sh`).  
+> 줄바꿈은 LF 필수 (CRLF면 컨테이너에서 `$'\r'` 오류): `.gitattributes`에 `*.sh text eol=lf` 추가.  
+> 권한이 없으면 이미지 entrypoint가 `source`로 실행하므로 `set -u`·`exit`를 쓰지 않는다.
+
+> **MySQL/MariaDB init 스크립트**: `docker/{product}/init/01-init-databases.sh`
 > 문법 차이(백틱, FLUSH PRIVILEGES 등)는 `{NPD_PLUGIN_DIR}/resources/guides/develop/backing-rdb-setup.md` 참조.
 >
 > **MongoDB init 스크립트**: `docker/mongo/init/01-create-databases.js`
@@ -566,9 +582,9 @@ docker compose --profile mock up -d          # + Mock 서버
 ## 주의사항
 
 - **자격 증명 통일 규칙**:
-  - DB_USER / MQ_USER: AGENTS.md의 `{ROOT}` 값을 사용한다.
+  - DB_USER / MQ_USER: AGENTS.md의 `{ROOT}` 값을 사용한다. DB_USER는 관리자 계정이며 서비스는 `{DB명}_user`로 접속한다.
   - DB_PASSWORD / MQ_PASSWORD: `P@ssw0rd$`로 통일한다.
-  - database명: 서비스명과 동일하게 사용하며 `_db` 접미사를 붙이지 않는다. init 스크립트로 생성한다.
+  - database명: 서비스명과 동일하게 사용하며 `_db` 접미사를 붙이지 않는다. init 스크립트로 계정·권한과 함께 생성한다.
 - **테이블 생성 금지**: 데이터베이스(스키마)만 생성하고 테이블은 생성하지 않는다.
   애플리케이션의 JPA `ddl-auto=update` 또는 마이그레이션 도구(Flyway/Liquibase)로 자동 생성된다.
 - **포트 충돌 방지**: 기본 포트(5432, 6379, 5672, 4010)가 로컬에서 이미 사용 중인 경우

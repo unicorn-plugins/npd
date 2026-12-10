@@ -266,6 +266,8 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 
 - **CONTEXT**: Phase 2 / Step 5에서 조립된 `[실행정보]` 블록을 각 에이전트 프롬프트에 포함
 - **EXPECTED OUTCOME**: 백엔드·프론트엔드·AI 서비스 컨테이너 정상 실행 확인, `docs/deploy/run-container-{back,front,ai}-result.md` 작성
+- **테스트 데이터**: 병렬 실행 완료 후 `test-data/load.py`가 있으면 VM `~/workspace/{ROOT}`에서  
+  `python3 test-data/load.py --if-empty` 실행 (비어 있는 DB에만 적재, `develop/test-data-setup.md` 7)
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 #### Step 4. 산출물 커밋 & 동기화 (POST_ACTION)
@@ -295,9 +297,11 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 - **GUIDE**: `{NPD_PLUGIN_DIR}/resources/guides/deploy/deploy-k8s-back.md`, `{NPD_PLUGIN_DIR}/resources/guides/deploy/deploy-k8s-front.md`, `{NPD_PLUGIN_DIR}/resources/guides/deploy/deploy-k8s-ai.md`
 - **CONTEXT**: Phase 2 / Step 5에서 조립된 `[실행정보]` 블록을 프롬프트에 포함
 - **TASK**: K8s Deployment, Service, Ingress 매니페스트를 작성하고 배포  
-  (PYTHON 백엔드의 DB 사용 서비스는 Alembic 마이그레이션 Job 완료 후 Deployment 적용)
+  (PYTHON 백엔드의 DB 사용 서비스는 Alembic 마이그레이션 Job 완료 후 Deployment 적용)  
+  → `test-data/seed/`가 있으면 백엔드 Ready 후 테스트 데이터 적재 Job 1회 실행 (비어 있는 DB에만)
 - **EXPECTED OUTCOME**: `deploy/k8s/` 매니페스트 파일 생성, 배포 성공  
-  (PYTHON: `deployment/k8s/{서비스명}/job-migrate-{서비스명}.yaml` 포함)
+  (PYTHON: `deployment/k8s/{서비스명}/job-migrate-{서비스명}.yaml` 포함,  
+  테스트 데이터 사용 시 `deployment/k8s/test-data/job-seed.yaml` 포함)
 - **POST-ACTION**: `{PROJECT_DIR}/AGENTS.md`에 마지막 완료 Phase/Step 업데이트
 
 #### Step 3. Nginx Web Server Proxy 설정 (POST_ACTION)
@@ -363,6 +367,7 @@ Cloud별 `[실행정보]` 블록 조립 → AGENTS.md `### deploy` 갱신 (K8S_C
 3. 이전 워크플로우(`/npd:develop`) 산출물과의 일관성 확인
 4. Phase 5 / Step 3 Nginx Proxy → 외부 HTTPS 접근 가능 확인 (`curl -I https://{SSL_DOMAIN}`)
 5. PYTHON 백엔드: 컨테이너·Pod의 `GET /health` 응답 `{"status":"UP"}`, 마이그레이션 Job `Complete` 확인
+6. 테스트 데이터 사용 시: 적재 Job `Complete`, 테스트 계정으로 로그인 가능
 
 ## 상태 정리
 
